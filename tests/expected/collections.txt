@@ -1,0 +1,18 @@
+count 9, [3] = 16, has 49: True
+sum 285
+sorted: 81 64 49 36 25 16 9 4 1
+apple 13, has kiwi False
+plum 7
+apple = 13
+pear = 5
+plum = 7
+after remove: 2
+cheap: potion
+first under 40: 1
+5
+say 81
+True False
+ab2
+21
+v99 100
+Press any key to continue

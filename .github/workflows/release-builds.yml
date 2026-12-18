@@ -1,0 +1,500 @@
+name: Generate Global Binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Purpose of this build run'
+        type: choice
+        required: true
+        default: 'test'
+        options:
+          - 'test'
+          - 'release'
+      publish_release:
+        description: 'Release runs only: publish the GitHub release at once, instead of leaving it as a draft to review'
+        type: boolean
+        required: false
+        default: false
+
+# Read-only by default; only the release job below can write (create the
+# release and attach the zips).
+permissions:
+  contents: read
+
+# =========================================================================
+# CHANGE THIS SINGLE VARIABLE TO DEPLOY THIS WORKFLOW TO ANOTHER REPOSITORY
+# =========================================================================
+# (and the TOOLCHAIN repositories below, where the full test suite's
+# v32cc, v32as and v32sim come from; if they are private, add a secret
+# V32_TOOLCHAIN_TOKEN that can read them)
+env:
+  PROJECT_NAME: v32cs
+  V32CC_REPO: wedge1020/v32cc
+  V32AS_REPO: wedge1020/v32as
+  V32SIM_REPO: wedge1020/v32sim
+
+jobs:
+  # Reads the version once, for every build job and the release, from the
+  # one place it is written: '#define V32CS_VERSION "..."' in
+  # inc/v32cs.h (the line itself is parsed, anchored, as the Makefile
+  # does). It also checks that `make version` has stamped that version
+  # into the man page (.TH line) and the README (its Version line), and
+  # that CHANGELOG.md names it: a mismatch is a warning on test builds and
+  # an error on release builds.
+  version:
+    name: Read Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.parse.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Parse and Check Version
+        id: parse
+        shell: bash
+        run: |
+          HEADER_FILE="inc/${{ env.PROJECT_NAME }}.h"
+          VERSION=$(sed -n 's/^#define[[:space:]]*V32CS_VERSION[[:space:]]*"\(.*\)".*/\1/p' "$HEADER_FILE" | head -n 1)
+          if [ -z "$VERSION" ]; then
+            echo "::error file=$HEADER_FILE::could not read V32CS_VERSION from $HEADER_FILE"
+            exit 1
+          fi
+          case "$VERSION" in
+            *[!A-Za-z0-9._+-]*)
+              echo "::error file=$HEADER_FILE::V32CS_VERSION '$VERSION' has characters unsafe for file names and tags"
+              exit 1 ;;
+          esac
+          echo "Version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ inputs.build_type }}" = "release" ]; then LEVEL=error; else LEVEL=warning; fi
+          STALE=0
+          for page in man/man1/*.1; do
+            [ -f "$page" ] || continue
+            if ! grep -q "^\.TH .*\"${{ env.PROJECT_NAME }} $VERSION\"" "$page"; then
+              echo "::$LEVEL file=$page::$page is not stamped with $VERSION (run 'make version VERSION=$VERSION')"
+              STALE=1
+            fi
+          done
+          if ! grep -q "^Version: \`$VERSION\`" README.md; then
+            echo "::$LEVEL file=README.md::README.md's Version line is not $VERSION (run 'make version VERSION=$VERSION')"
+            STALE=1
+          fi
+          if ! grep -q "\`$VERSION\`" CHANGELOG.md; then
+            echo "::$LEVEL file=CHANGELOG.md::CHANGELOG.md does not name $VERSION"
+            STALE=1
+          fi
+          if [ "$STALE" = 1 ] && [ "$LEVEL" = error ]; then exit 1; fi
+
+      - name: Check the Repository Files
+        shell: bash
+        run: |
+          for f in tests/run.sh tests/package_test.sh tests/mancheck.sh man/man1/${{ env.PROJECT_NAME }}.1 \
+                   lib/${{ env.PROJECT_NAME }}/csrt.h lib/${{ env.PROJECT_NAME }}/csrt.c lib/${{ env.PROJECT_NAME }}/System.cs LICENSE; do
+            [ -f "$f" ] || { echo "::error file=$f::$f is missing from the repository (is it committed?)"; exit 1; }
+          done
+
+      # A release run needs the release text; stop here, before the build
+      # matrix starts, rather than when the release job looks for it.
+      - name: Check the Release Text
+        if: inputs.build_type == 'release'
+        shell: bash
+        run: |
+          [ -f .github/release-notes.md ] || { echo "::error file=.github/release-notes.md::the release text is missing (is it committed?)"; exit 1; }
+
+  # The checks, once, on Linux, before any platform job starts: the
+  # translator builds with warnings as errors, the man page lint passes,
+  # the CMake build builds and passes ctest, and the full suite passes
+  # against v32cc, v32as and v32sim built from their repositories.
+  check:
+    name: Checks (linux-x86_64, with the toolchain)
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Check Out v32cc
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.V32CC_REPO }}
+          path: toolchain/v32cc
+          token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
+      - name: Check Out v32as
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.V32AS_REPO }}
+          path: toolchain/v32as
+          token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
+      - name: Check Out v32sim
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.V32SIM_REPO }}
+          path: toolchain/v32sim
+          token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison flex libreadline-dev python3 zip unzip cmake
+
+      - name: Build the Toolchain
+        run: |
+          make -C toolchain/v32cc -j"$(nproc)"
+          make -C toolchain/v32as -j"$(nproc)"
+          make -C toolchain/v32sim -j"$(nproc)" HAVE_GEN_TOOLS=no
+          {
+            echo "V32CC=$PWD/toolchain/v32cc/bin/v32cc"
+            echo "V32AS=$PWD/toolchain/v32as/bin/v32as"
+            echo "V32SIM=$PWD/toolchain/v32sim/bin/v32sim"
+          } >> "$GITHUB_ENV"
+
+      - name: Build (warnings are errors)
+        run: make -j"$(nproc)" CFLAGS="-O2 -Werror -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers -std=gnu99"
+
+      - name: Test
+        run: make check
+
+      - name: Lint the Man Page
+        run: make mancheck
+
+      - name: Build and Test with CMake
+        run: |
+          cmake -S . -B build-cmake
+          cmake --build build-cmake -j"$(nproc)"
+          ctest --test-dir build-cmake --output-on-failure
+
+      - name: Keep the Test Output on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PROJECT_NAME }}-tests-out
+          path: tests/out/
+          retention-days: 3
+
+  build:
+    name: Build (${{ matrix.os }}-${{ matrix.arch }})
+    needs: [version, check]
+    runs-on: ${{ matrix.os-runner }}
+
+    # The Windows ARM, OpenBSD and Haiku targets are a nice extra, not a
+    # requirement: if one of them fails, the job still counts as passed, so
+    # the release job below goes ahead with every package that did build.
+    continue-on-error: ${{ matrix.optional == true }}
+
+    defaults:
+      run:
+        shell: ${{ matrix.os == 'windows' && 'msys2 {0}' || 'bash' }}
+
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every job builds on the kind of machine it targets (the Raspberry
+        # Pi ones in a Debian container run through QEMU). v32cs needs
+        # nothing but the C library, so each zip runs on its own. Each zip
+        # is then unpacked and tested as a user would have it
+        # (tests/package_test.sh: the files, --version, the run time found
+        # beside the program, a program translated to C).
+        include:
+          # Windows Targets (MSYS2).
+          #   x86_64: MSYS2 UCRT64 (gcc) on the regular x64 runner.
+          #   arm64:  MSYS2 CLANGARM64 (clang) on GitHub's native Windows ARM64
+          #           runner; optional until it has been seen to pass.
+          - os: windows
+            arch: x86_64
+            os-runner: windows-latest
+            msystem: UCRT64
+            msys-packages: make zip unzip diffutils mingw-w64-ucrt-x86_64-gcc
+            cc: gcc
+          - os: windows
+            arch: arm64
+            os-runner: windows-11-arm
+            msystem: CLANGARM64
+            msys-packages: make zip unzip diffutils mingw-w64-clang-aarch64-clang
+            cc: clang
+            optional: true
+
+          # macOS Targets: macos-latest is an Apple Silicon runner,
+          # macos-15-intel the Intel one.
+          - os: macos
+            arch: x86_64
+            os-runner: macos-15-intel
+          - os: macos
+            arch: arm64
+            os-runner: macos-latest
+
+          # Linux Core Targets
+          - os: linux
+            arch: x86_64
+            os-runner: ubuntu-24.04
+          - os: linux
+            arch: arm64
+            os-runner: ubuntu-24.04-arm
+
+          # Linux Raspberry Pi Targets: 32-bit (armv7, Raspberry Pi OS 32-bit)
+          # and 64-bit (armv8, Raspberry Pi OS 64-bit), built and tested in a
+          # Debian 12 (bookworm) container (its glibc is the oldest the zips
+          # need).
+          - os: linux
+            arch: armv7-rpi
+            os-runner: ubuntu-24.04
+            docker-platform: linux/arm/v7
+          - os: linux
+            arch: armv8-rpi
+            os-runner: ubuntu-24.04
+            docker-platform: linux/arm64
+
+          # OpenBSD and Haiku Targets (optional): built inside a QEMU virtual
+          # machine on a Linux runner by cross-platform-actions.
+          - os: openbsd
+            arch: x86_64
+            os-runner: ubuntu-latest
+            vm-arch: x86-64
+            vm-version: '7.9'
+            optional: true
+          - os: openbsd
+            arch: arm64
+            os-runner: ubuntu-latest
+            vm-arch: arm64
+            vm-version: '7.9'
+            optional: true
+          - os: haiku
+            arch: x86_64
+            os-runner: ubuntu-latest
+            vm-arch: x86-64
+            vm-version: 'r1beta5'
+            optional: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # The first steps of a Windows job run before MSYS2 exists, so the job's
+      # default shell (msys2) is not there yet: this one names bash.
+      - name: Name the Package
+        shell: bash
+        run: |
+          if [ "${{ inputs.build_type }}" = "test" ]; then
+            ZIP_NAME="${{ env.PROJECT_NAME }}-${VERSION}-test-${{ matrix.os }}-${{ matrix.arch }}.zip"
+            echo "RETENTION_DAYS=2" >> $GITHUB_ENV
+          else
+            ZIP_NAME="${{ env.PROJECT_NAME }}-${VERSION}-${{ matrix.os }}-${{ matrix.arch }}.zip"
+            echo "RETENTION_DAYS=0" >> $GITHUB_ENV
+          fi
+          echo "Packaging: $ZIP_NAME"
+          echo "FINAL_ZIP_NAME=$ZIP_NAME" >> $GITHUB_ENV
+
+      # --- ENVIRONMENT TOOLCHAIN SETUP ---
+      - name: Setup MSYS2 Toolchain (Windows)
+        if: matrix.os == 'windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: true
+          install: ${{ matrix.msys-packages }}
+      - name: Install Dependencies (Linux)
+        if: matrix.os == 'linux' && !matrix.docker-platform
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip unzip
+      - name: Set up QEMU (Raspberry Pi)
+        if: matrix.docker-platform
+        uses: docker/setup-qemu-action@v3
+
+      # --- BUILD, PACKAGE AND TEST THE PACKAGE (NATIVE) ---
+      # `make dist` lays the zip out for unpacking straight into the Vircon32
+      # v32tools folder (/usr/local/Vircon32/v32tools, or C:\Program
+      # Files\Vircon32\v32tools):
+      #     v32cs[.exe]            the translator
+      #     include/v32cs/         csrt.h, csrt.c, *.cs (the run time; found
+      #                               beside the program)
+      #     LICENSE
+      #     docs/v32cs/            README.md, CHANGELOG.md, docs/USAGE.md, docs/SUBSET.md
+      #     docs/v32cs/man/man1/   v32cs.1
+      - name: Compile and Strip
+        if: "!matrix.docker-platform && matrix.os != 'openbsd' && matrix.os != 'haiku'"
+        run: |
+          make -j2 ${{ matrix.cc && format('CC={0}', matrix.cc) || '' }} CFLAGS="-O2 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers -std=gnu99"
+          strip bin/${{ env.PROJECT_NAME }}* || true
+          ls -l bin/
+      - name: Check the Version
+        if: "!matrix.docker-platform && matrix.os != 'openbsd' && matrix.os != 'haiku'"
+        run: |
+          OUT=$(./bin/${{ env.PROJECT_NAME }} --version)
+          echo "$OUT"
+          case "$OUT" in
+            *"${VERSION}"*) ;;
+            *) echo "::error::--version printed '$OUT', expected it to contain $VERSION"; exit 1 ;;
+          esac
+      - name: Lint the Man Page
+        if: "!matrix.docker-platform && matrix.os != 'openbsd' && matrix.os != 'haiku'"
+        run: make mancheck
+      - name: Create Zip Archive
+        if: "!matrix.docker-platform && matrix.os != 'openbsd' && matrix.os != 'haiku'"
+        run: |
+          make dist DISTZIP="$FINAL_ZIP_NAME"
+          unzip -l "$FINAL_ZIP_NAME"
+      - name: Test the Package (the unpacked zip)
+        if: "!matrix.docker-platform && matrix.os != 'openbsd' && matrix.os != 'haiku'"
+        run: |
+          rm -rf unpacked && mkdir unpacked
+          (cd unpacked && unzip -q "../$FINAL_ZIP_NAME")
+          sh tests/package_test.sh unpacked "$VERSION"
+
+      # --- BUILD, TEST AND PACKAGE (RASPBERRY PI, IN A CONTAINER) ---
+      - name: Build, Test and Package (Raspberry Pi container)
+        if: matrix.docker-platform
+        run: |
+          docker run --rm --platform ${{ matrix.docker-platform }} \
+            -v "$PWD:/work" -w /work -e VERSION -e FINAL_ZIP_NAME \
+            debian:bookworm bash -ec '
+              apt-get update
+              apt-get install -y --no-install-recommends build-essential zip unzip
+              uname -m
+              make
+              strip bin/${{ env.PROJECT_NAME }}
+              OUT=$(./bin/${{ env.PROJECT_NAME }} --version); echo "$OUT"
+              case "$OUT" in *"$VERSION"*) ;; *) echo "--version printed $OUT, expected $VERSION"; exit 1 ;; esac
+              make mancheck
+              make dist DISTZIP="$FINAL_ZIP_NAME"
+              unzip -l "$FINAL_ZIP_NAME"
+              rm -rf unpacked && mkdir unpacked
+              (cd unpacked && unzip -q "../$FINAL_ZIP_NAME")
+              sh tests/package_test.sh unpacked "$VERSION"
+            '
+
+      # --- OPENBSD / HAIKU (OPTIONAL, IN A VIRTUAL MACHINE) ---
+      # The VM is only started for these two targets; the steps that follow
+      # with `shell: cpa.sh {0}` run inside it (the checkout is synced in
+      # before each of them, and the files they write synced back out).
+      - name: Start Virtual Machine (OpenBSD / Haiku)
+        if: matrix.os == 'openbsd' || matrix.os == 'haiku'
+        uses: cross-platform-actions/action@v1.4.0
+        with:
+          operating_system: ${{ matrix.os }}
+          architecture: ${{ matrix.vm-arch }}
+          version: ${{ matrix.vm-version }}
+
+      # Each package is installed on its own: a name the package manager
+      # cannot resolve must not stop the others from being installed.
+      - name: Install Dependencies (OpenBSD / Haiku)
+        if: matrix.os == 'openbsd' || matrix.os == 'haiku'
+        shell: cpa.sh {0}
+        run: |
+          uname -a
+          if [ "$(uname -s)" = OpenBSD ]; then
+            for p in gmake zip unzip; do
+              doas pkg_add -I $p || sudo pkg_add -I $p || echo "::warning::could not install $p"
+            done
+          else
+            for p in gcc make zip unzip; do
+              pkgman install -y $p || echo "::warning::pkgman could not install $p"
+            done
+          fi
+
+      - name: Build, Test and Package (OpenBSD / Haiku)
+        if: matrix.os == 'openbsd' || matrix.os == 'haiku'
+        shell: cpa.sh {0}
+        run: |
+          if command -v gmake >/dev/null 2>&1; then MAKE=gmake; else MAKE=make; fi
+          $MAKE
+          strip bin/${{ env.PROJECT_NAME }}
+          OUT=$(./bin/${{ env.PROJECT_NAME }} --version); echo "$OUT"
+          case "$OUT" in *"${{ env.VERSION }}"*) ;; *) echo "--version printed $OUT, expected ${{ env.VERSION }}"; exit 1 ;; esac
+          # no unzip (OpenBSD without its package): test the staging folder,
+          # which holds exactly what the zip does
+          $MAKE dist DISTKEEP=1 DISTZIP="${{ env.FINAL_ZIP_NAME }}"
+          rm -rf unpacked
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -l "${{ env.FINAL_ZIP_NAME }}"
+            mkdir unpacked && (cd unpacked && unzip -q "../${{ env.FINAL_ZIP_NAME }}")
+          else
+            echo "::warning::no unzip here: testing the staging folder instead of the unpacked zip"
+            mv dist unpacked
+          fi
+          rm -rf dist
+          sh tests/package_test.sh unpacked "${{ env.VERSION }}"
+
+      # --- STAGE ZIP INTERNALLY ---
+      - name: Upload Compressed Target Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          if-no-files-found: error
+          name: ${{ env.PROJECT_NAME }}-package-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ env.FINAL_ZIP_NAME }}
+          retention-days: ${{ fromJson(env.RETENTION_DAYS) }}
+
+  # The release page. For a `release` run this attaches every platform's zip
+  # to a GitHub release "v<VERSION>", together with a SHA256SUMS.txt and the
+  # text of .github/release-notes.md (its @VERSION@ becomes the version).
+  #
+  #   - The release is created as a DRAFT, visible only to people who can
+  #     write to the repository, so the text and the zips can be reviewed
+  #     before anyone sees them: press "Publish release" on the Releases
+  #     page. Start the run with `publish_release` ticked to publish at once.
+  #   - It is created for the commit that was built (target_commitish): the
+  #     tag v<VERSION> is made at that commit.
+  #   - A -dev version is marked a pre-release (never "Latest").
+  #   - Running it again for the same version updates that release and
+  #     replaces the zips of the same names.
+  #   - This is the only job that can write to the repository.
+  release:
+    name: ${{ inputs.publish_release && 'Publish Release' || 'Create Draft Release' }}
+    needs: [version, build]
+    if: inputs.build_type == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Checkout the release text
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+
+      - name: Download all zip packages from build jobs
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: ${{ env.PROJECT_NAME }}-package-*
+          merge-multiple: true
+
+      # The Windows ARM, OpenBSD and Haiku packages are optional (their job
+      # may fail without failing the run); every other target must be here,
+      # or the release would silently go out missing a platform.
+      - name: Check the Packages
+        shell: bash
+        run: |
+          MISSING=0
+          for target in windows-x86_64 macos-x86_64 macos-arm64 \
+                        linux-x86_64 linux-arm64 linux-armv7-rpi linux-armv8-rpi; do
+            zip="artifacts/${{ env.PROJECT_NAME }}-${VERSION}-${target}.zip"
+            [ -f "$zip" ] || { echo "::error::$zip is missing"; MISSING=1; }
+          done
+          [ "$MISSING" = 0 ]
+          ls -l artifacts
+
+      - name: Write the Checksums and the Release Text
+        shell: bash
+        run: |
+          (cd artifacts && sha256sum -- *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          sed "s|@VERSION@|${VERSION}|g" .github/release-notes.md > release-notes.md
+
+      - name: Create the GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: "${{ env.PROJECT_NAME }} Release v${{ needs.version.outputs.version }}"
+          body_path: release-notes.md
+          draft: ${{ !inputs.publish_release }}
+          prerelease: ${{ contains(needs.version.outputs.version, '-dev') }}
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/*.zip
+            artifacts/SHA256SUMS.txt

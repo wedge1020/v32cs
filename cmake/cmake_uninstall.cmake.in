@@ -1,0 +1,26 @@
+# `cmake --build <dir> --target uninstall`: remove what the last install wrote, then v32cs's
+# own directories if that leaves them empty (v32tools/ itself is shared with the other tools and
+# stays).
+set(MANIFEST "@CMAKE_CURRENT_BINARY_DIR@/install_manifest.txt")
+if(NOT EXISTS "${MANIFEST}")
+    message(FATAL_ERROR "Nothing to uninstall: ${MANIFEST} not found (run cmake --install first)")
+endif()
+file(STRINGS "${MANIFEST}" FILES)
+foreach(F IN LISTS FILES)
+    set(P "$ENV{DESTDIR}${F}")
+    if(EXISTS "${P}" OR IS_SYMLINK "${P}")
+        message(STATUS "Removing ${P}")
+        file(REMOVE "${P}")
+    endif()
+endforeach()
+set(ROOT "$ENV{DESTDIR}@CMAKE_INSTALL_PREFIX@")
+foreach(DIR "${ROOT}/@V32CS_LIBDIR@" "${ROOT}/@V32CS_DOCDIR@/docs" "${ROOT}/@V32CS_DOCDIR@/man/man1"
+            "${ROOT}/@V32CS_DOCDIR@/man" "${ROOT}/@V32CS_DOCDIR@")
+    if(IS_DIRECTORY "${DIR}")
+        file(GLOB LEFT "${DIR}/*")
+        if(NOT LEFT)
+            message(STATUS "Removing empty directory ${DIR}")
+            file(REMOVE_RECURSE "${DIR}")
+        endif()
+    endif()
+endforeach()

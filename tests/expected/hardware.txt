@@ -1,0 +1,13 @@
+tex 0 snd 0
+channel 0 playing True
+music True
+RRR
+pressed A 2 connected True
+stopped False
+Press any key to continue
+<rom type="cartridge" title="hw test" version="1.0" />
+<texture path="sheet.vtex" />
+<sound path="beep.vsnd" />
+<sound path="v32synth_nestri.vsnd" />
+<sound path="v32synth_square.vsnd" />
+<sound path="v32synth_pulse25.vsnd" />

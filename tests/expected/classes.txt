@@ -1,0 +1,15 @@
+circle with area 3.14
+rect with area 6.00
+square with area 16.00
+square: 16
+rect 2x3
+not a square
+(3, -4) (10, -4) 7
+Blue 5 Green
+blue!
+203
+matched a string
+23
+boxed 42
+42 True
+Press any key to continue

@@ -1,0 +1,14 @@
+# test.tone -- the bank of tests/hardware.cs
+tempo 120
+instrument lead wave=pulse25 vol=0.5 adsr=1,6,0.6,8
+instrument bass wave=nestri  vol=0.7 adsr=0,4,0.8,3
+instrument blip wave=square  vol=0.5 adsr=0,4,0.7,4 slide=0.8
+
+song tune
+1: @lead o4 l8 c e g >c< g e c4
+2: @bass o2 l4 c g c g
+end
+
+sfx coin
+1: @blip o6 l32 b >e8
+end

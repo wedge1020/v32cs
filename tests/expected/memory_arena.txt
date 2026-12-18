@@ -1,0 +1,8 @@
+keep 150
+keep 100
+keep 50
+keep 0
+200 tag7/0 tag7/199 300
+arena kept it all
+released
+Press any key to continue

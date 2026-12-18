@@ -1,0 +1,18 @@
+<2, 4> False True True
+3x2 [x]
+clicked Go
+clicks 1 style 3
+0 6 hi world x1 hi bob x2
+half 5
+up side two
+do 8
+bcd
+ann=31 bo=7
+2 + 3 =    5|FF
+one or two
+three
+big True
+long string
+2147483647 15 44 4464
+Program Vec2
+Press any key to continue

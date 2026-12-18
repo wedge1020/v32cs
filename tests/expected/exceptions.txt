@@ -1,0 +1,22 @@
+open a
+open b
+inside
+close b
+close a
+unwind 1
+unwind 2
+unwind 3
+caught bottom 7
+index: Index was outside the bounds of the array.
+null ref
+DivideByZeroException: Attempted to divide by zero.
+cast: Unable to cast object of type 'System.String' to type 'System.Int32'.
+loop 0
+fin 0
+fin 1
+loop 2
+fin 2
+rethrow inner
+outer System.InvalidOperationException: inner
+Unhandled exception. MyError: not caught
+Press any key to continue

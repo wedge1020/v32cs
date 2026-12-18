@@ -1,0 +1,5 @@
+Hello, Vircon32!
+1 x 7 = 7
+2 x 7 = 14
+3 x 7 = 21
+Press any key to continue

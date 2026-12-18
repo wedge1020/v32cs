@@ -1,0 +1,174 @@
+name: CI
+
+# The cheap checks on every push and pull request: build the translator (on
+# Linux with warnings as errors, with gcc and clang), lint the man page, pack
+# `make dist` and test the unpacked package, and build with CMake and run
+# ctest. macOS and Windows (MSYS2 UCRT64) do the same; OpenBSD builds and
+# translates too, but a failure there does not fail the run.
+#
+# The full test suite (tests/run.sh: every test and sample translated,
+# compiled with v32cc, assembled with v32as and run in v32sim) needs those
+# three tools: the `toolchain` job checks them out and builds them first
+# (see TOOLCHAIN below). If those repositories are private, add a secret
+# V32_TOOLCHAIN_TOKEN (a token that can read them).
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# TOOLCHAIN: where the v32cc, v32as and v32sim sources come from (v32cs
+# 20261217-dev needs their 20261217-dev versions or later: <v32synth.h>)
+env:
+  V32CC_REPO: wedge1020/v32cc
+  V32AS_REPO: wedge1020/v32as
+  V32SIM_REPO: wedge1020/v32sim
+
+jobs:
+  linux:
+    name: Linux (gcc and clang)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip unzip cmake clang
+      - name: Build with gcc (warnings are errors)
+        run: make -j"$(nproc)" CC=gcc CFLAGS="-O2 -Werror -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers -std=gnu99"
+      - name: make mancheck
+        run: make mancheck
+      - name: make dist, and test the package
+        run: |
+          make dist DISTZIP=ci-package.zip
+          mkdir unpacked && (cd unpacked && unzip -q ../ci-package.zip)
+          sh tests/package_test.sh unpacked "$(sed -n 's/^#define[[:space:]]*V32CS_VERSION[[:space:]]*"\(.*\)".*/\1/p' inc/v32cs.h | head -n 1)"
+      - name: make sysinstall into a staging folder, and run it from there
+        run: |
+          make sysinstall DESTDIR="$PWD/stage"
+          find stage -type f | sort
+          stage/usr/local/bin/v32cs --print-runtime-dir
+          test -f "$(stage/usr/local/bin/v32cs --print-runtime-dir)/csrt.h"
+          make sysuninstall DESTDIR="$PWD/stage"
+          test -z "$(find stage -type f)"
+      - name: Build with clang (warnings are errors)
+        run: make -j"$(nproc)" CC=clang CFLAGS="-O2 -Werror -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers -std=gnu99" BUILD=build-clang BIN=bin-clang/v32cs
+      - name: Build and test with CMake
+        run: |
+          cmake -S . -B build-cmake
+          cmake --build build-cmake -j"$(nproc)"
+          ctest --test-dir build-cmake --output-on-failure
+
+  # The full suite against the real tools: v32cc, v32as and v32sim, each
+  # built from its own repository, then `make check`, ctest's `regression`
+  # and the package test with the C compiled.
+  toolchain:
+    name: Linux (make check with v32cc, v32as, v32sim)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out v32cc
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.V32CC_REPO }}
+          path: toolchain/v32cc
+          token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
+      - name: Check out v32as
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.V32AS_REPO }}
+          path: toolchain/v32as
+          token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
+      - name: Check out v32sim
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.V32SIM_REPO }}
+          path: toolchain/v32sim
+          token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison flex libreadline-dev python3 zip unzip cmake
+      - name: Build the toolchain
+        run: |
+          make -C toolchain/v32cc -j"$(nproc)"
+          make -C toolchain/v32as -j"$(nproc)"
+          make -C toolchain/v32sim -j"$(nproc)" HAVE_GEN_TOOLS=no
+          {
+            echo "V32CC=$PWD/toolchain/v32cc/bin/v32cc"
+            echo "V32AS=$PWD/toolchain/v32as/bin/v32as"
+            echo "V32SIM=$PWD/toolchain/v32sim/bin/v32sim"
+          } >> "$GITHUB_ENV"
+      - name: make check
+        run: make -j"$(nproc)" && make check
+      - name: ctest (with the full suite)
+        run: |
+          cmake -S . -B build-cmake
+          cmake --build build-cmake -j"$(nproc)"
+          ctest --test-dir build-cmake --output-on-failure
+      - name: The package, with the C compiled and the suite run on it
+        run: |
+          make dist DISTZIP=ci-package.zip
+          mkdir unpacked && (cd unpacked && unzip -q ../ci-package.zip)
+          sh tests/package_test.sh unpacked "$(sed -n 's/^#define[[:space:]]*V32CS_VERSION[[:space:]]*"\(.*\)".*/\1/p' inc/v32cs.h | head -n 1)"
+          sh tests/run.sh unpacked/v32cs
+      - name: Keep the test output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v32cs-tests-out
+          path: tests/out/
+          retention-days: 3
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make && make mancheck
+      - run: |
+          make dist DISTZIP=ci-package.zip
+          mkdir unpacked && (cd unpacked && unzip -q ../ci-package.zip)
+          sh tests/package_test.sh unpacked "$(sed -n 's/^#define[[:space:]]*V32CS_VERSION[[:space:]]*"\(.*\)".*/\1/p' inc/v32cs.h | head -n 1)"
+      - run: cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build-cmake --output-on-failure
+
+  windows:
+    name: Windows (MSYS2 UCRT64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make zip unzip diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
+      - run: make CFLAGS="-O2 -Werror -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers -std=gnu99" && make mancheck
+      - run: |
+          make dist DISTZIP=ci-package.zip
+          mkdir unpacked && (cd unpacked && unzip -q ../ci-package.zip)
+          sh tests/package_test.sh unpacked "$(sed -n 's/^#define[[:space:]]*V32CS_VERSION[[:space:]]*"\(.*\)".*/\1/p' inc/v32cs.h | head -n 1)"
+      - run: cmake -S . -B build-cmake -G "MSYS Makefiles" && cmake --build build-cmake && ctest --test-dir build-cmake --output-on-failure
+
+  openbsd:
+    name: OpenBSD (may fail)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg_add gmake
+          run: gmake && ./bin/v32cs --version && ./bin/v32cs samples/hello.cs -o /tmp/hello.c
