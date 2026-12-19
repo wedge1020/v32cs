@@ -15,7 +15,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#define V32CS_VERSION "20261218-dev"
+#define V32CS_VERSION "20261219-dev"
 
 /* ---- util.c --------------------------------------------------------------------------- */
 typedef struct {
@@ -176,7 +176,7 @@ enum {
     E_SIZEOF, E_THROW, E_CHECKED, E_PAREN, E_PAT, E_SWITCHX, E_SWARM,
     /* statements */
     S_BLOCK, S_EXPR, S_VAR, S_IF, S_WHILE, S_DO, S_FOR, S_FOREACH, S_SWITCH, S_BREAK, S_CONTINUE,
-    S_RETURN, S_THROW, S_TRY, S_USING, S_GOTO, S_LABEL, S_EMPTY, S_GOTOCASE, S_CONST
+    S_RETURN, S_THROW, S_TRY, S_USING, S_GOTO, S_LABEL, S_EMPTY, S_GOTOCASE, S_CONST, S_YIELD
 };
 
 /* how sema resolved a name or member access (Node.rk) */

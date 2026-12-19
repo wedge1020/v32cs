@@ -1,0 +1,10 @@
+11,2,3,4,5 1,12,3,4,5
+43 3.25 #..#||True|a"b C 4 6 66
+83
+300 44850 150000
+True
+4 6
+2 FF0000FF
+FFFF0000
+drawn
+Press any key to continue

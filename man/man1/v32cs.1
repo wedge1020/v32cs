@@ -1,4 +1,4 @@
-.TH V32CS 1 "December 18, 2026" "v32cs 20261218-dev" "v32cs Manual"
+.TH V32CS 1 "December 19, 2026" "v32cs 20261219-dev" "v32cs Manual"
 .SH NAME
 v32cs \- a C# subset for the Vircon32 console, translated to C for v32cc
 .SH SYNOPSIS
@@ -28,9 +28,9 @@ output name, v32cs runs v32cc (and v32as) itself.
 .PP
 Classes with single inheritance, interfaces, structs, enums, properties, indexers,
 operators, generics, delegates, lambdas with captures, events, switch expressions and
-patterns, string interpolation, List, Dictionary, Queue, Stack and StringBuilder work as
+patterns, string interpolation, iterators (yield), List, Dictionary, Queue, Stack and StringBuilder work as
 in C#.
-LINQ, async, iterators, reflection, dynamic, nullable value types and tuples are left out,
+LINQ, async, reflection, dynamic, nullable value types and tuples are left out,
 and v32cs names them when it meets them.
 .I docs/SUBSET.md
 describes the language in full.
@@ -56,6 +56,16 @@ output), and
 .B \-g
 to v32cc and v32as, so v32sim and v32prof report
 .IR file.cs:line .
+.TP
+.BR \-O1 ", " \-O2 ", " \-O3 ", " \-Os
+With .asm or .vbin output, optimize the assembly with v32opt (\-O is \-O2; \-O0, the default,
+does not run it).
+.TP
+.BI \-\-opt= path
+The v32opt to run; otherwise
+.BR $V32OPT ,
+the one beside v32cs, or
+.BR PATH .
 .TP
 .B \-\-no\-line\-markers
 Write no #line markers.

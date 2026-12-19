@@ -50,6 +50,11 @@ struct Fn {
     Vec caps;                   /* a lambda's Local*: what it uses from the functions around it */
     int infer;                  /* a probe for the lambda's result type: nothing is kept */
     Type *infer_ret;            /* what its first return gives */
+    Buf *frame;                 /* an iterator's body: its locals, which live in the iterator's
+                                   object (fr->...) from one step to the next */
+    int nyield;
+    Type *yield_t;              /* what it yields */
+    char *it_state, *it_current; /* Iterator<T>'s fields in C */
 };
 extern int g_probe;             /* > 0: errors and warnings are a probe's, not shown */
 extern int g_probe_errs;
@@ -90,6 +95,7 @@ char *lit_cstr(const char *s);
 Local *add_local(Fn *f, const char *name, Type *t, int line);
 Local *find_local(Fn *f, const char *name, Fn **owner);
 char *new_tmp(Fn *f);
+char *loop_tmp(Fn *f, const char *ct, const char *init);
 int  new_label(Fn *f);
 void emitf(Fn *f, const char *fmt, ...);
 void emit_line(Fn *f, int line);

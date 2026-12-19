@@ -117,6 +117,7 @@ extern cs_object *cs_exc;
 extern const cs_type cs_array_type;
 
 void *cs_alloc(int words);
+void *cs_alloc_plain(int words);
 void *cs_tmp_alloc(int words);
 void cs_throw(cs_object *e);
 void cs_rethrow(cs_object *e);
@@ -135,6 +136,9 @@ void *const *cs_itab(cs_object *o, const cs_type *iface);
 
 cs_array *cs_newarr(int n, int esize);
 cs_array *cs_newarr2(int rows, int cols, int esize);
+cs_array *cs_newarr_plain(int n, int esize);
+cs_array *cs_newarr2_plain(int rows, int cols, int esize);
+cs_array *cs_newarr_rom(const void *from, int n, int esize, int cols, int plain);
 cs_array *cs_tmp_array(int n, int esize);
 int cs_ck(cs_array *a, int i);
 int cs_ck2(cs_array *a, int i, int j);

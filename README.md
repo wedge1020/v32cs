@@ -12,7 +12,7 @@ build with `--alloc=gc` (or use an arena, `--alloc=arena`), and exceptions are o
 build with `--exceptions`. The default is objects that live until `v32.Delete`, and a `throw`
 that stops the program with its message.
 
-Version: `20261218-dev` (a first round: see "Status" below).
+Version: `20261219-dev` (see "Status" below).
 
 ```sh
 make                                     # bin/v32cs
@@ -59,7 +59,7 @@ information, so v32sim and v32prof report `game.cs:LINE`. Cartridge lines (`#tit
 
 - [docs/SUBSET.md](docs/SUBSET.md): "C# for Vircon32", the language: what works, what works
   differently (one 32-bit word per value, `double` is `float`), and what is left out (LINQ,
-  async, iterators, reflection, nullable value types, tuples).
+  async, reflection, nullable value types, tuples).
 - [docs/USAGE.md](docs/USAGE.md): the command, a game's frame loop, memory in a game,
   debugging, the memory card, music, the tests.
 - `man v32cs`: the options.
@@ -112,13 +112,14 @@ The zip from `make dist` unpacks into the v32tools folder (`/usr/local/Vircon32/
 library, `LICENSE` and `docs/v32cs/`. The program finds its run time beside itself;
 `v32cs --print-runtime-dir` shows where (`V32CS_LIB` names another).
 
-v32cs needs v32cc 20261217-dev or later (`--long-long=64`, `<v32synth.h>`, hosted malloc and free).
+v32cs needs v32cc 20261219-dev or later (`--long-long=64`, `<v32synth.h>`, hosted malloc and free,
+asm blocks with labels).
 
 ## Status
 
-A first round: the subset in [docs/SUBSET.md](docs/SUBSET.md) works end to end and is tested
-in v32sim (`make check`: 20 tests and both samples). Next, in about this order: local
-functions, nullable value types, iterators (`yield return`), tuples, then a smaller run time for
+Early, but used for a whole game (Embers of Qasira, an RPG): the subset in [docs/SUBSET.md](docs/SUBSET.md) works end to end and is tested
+in v32sim (`make check`: 31 checks). Next, in about this order: local
+functions, nullable value types, tuples, then a smaller run time for
 programs that do not use the console text screen.
 
 ## Layout

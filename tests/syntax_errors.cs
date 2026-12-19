@@ -5,7 +5,7 @@ using System.Linq;
 static class Program
 {
     static async void Later() { }
-    static System.Collections.Generic.IEnumerable<int> Count() { yield return 1; }
+    static int Count() { yield return 1; }
     static void Main()
     {
         unsafe { }

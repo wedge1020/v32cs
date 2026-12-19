@@ -25,6 +25,10 @@ v32as hello.asm -o hello.vbin
 v32cs hello.cs -o hello.vbin            # the same in one step
 ```
 
+`-O1`, `-O2`, `-O3` or `-Os` (`-O` is `-O2`) sends the assembly through v32opt on the way, found
+like the others (`--opt`, `$V32OPT`). Build scripts make an optimized twin of the cartridge
+themselves, so these options are not passed on to them.
+
 For a game with pictures and sounds, let v32cs write the ROM definition and the build scripts:
 
 ```sh
@@ -87,7 +91,9 @@ Pick one of the three `--alloc` modes and write the game for it (SUBSET.md has t
   deleted, as in `catch.cs`) allocates nothing per frame. v32cs warns about strings built in a
   loop that nothing frees; strings passed straight to `Video.Print` or `Console.Write` are free.
 - **arena**: allocate freely during a level, then `v32.ArenaRelease(mark)` at its end.
-- **gc**: allocate freely, and accept a pause now and then. `--gc-threshold` sets how often.
+- **gc**: allocate freely, and call `v32.GCIdle(20000)` where nobody sees a pause (a fade, a
+  level change), so that the automatic collection seldom comes. `--gc-threshold` sets how much may
+  be allocated before it does.
 
 `v32.HeapUsed()` gives the words in use, to watch for leaks.
 

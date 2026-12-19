@@ -94,6 +94,10 @@ run lambdas     "$here/lambdas.cs"         300
 run generics    "$here/generics.cs"        100
 run features    "$here/features.cs"        300
 run exceptions  "$here/exceptions.cs"      300 --exceptions
+run iterators   "$here/iterators.cs"       2000 --alloc=gc --exceptions
+run data        "$here/data.cs"            3000 -Wno-alloc
+[ "${UPDATE:-0}" = 1 ] || cp "$here/expected/data.txt" "$here/expected/data_gc.txt" 2>/dev/null
+run data_gc     "$here/data.cs"            3000 --alloc=gc
 run panic       "$here/panic.cs"           100
 
 # the three ways to manage memory: the same output from the collector and the arena (a heap
@@ -102,6 +106,21 @@ run memory_gc    "$here/memory.cs"  3000 --alloc=gc
 run memory_arena "$here/memory.cs"  3000 --alloc=arena
 [ "${UPDATE:-0}" = 1 ] || cp "$here/expected/collections.txt" "$here/expected/collections_gc.txt" 2>/dev/null
 run collections_gc "$here/collections.cs" 300 --alloc=gc -Wno-alloc
+
+# through v32opt, when it is there: the same screens
+if command -v "${V32OPT:=$(sibling v32opt)}" >/dev/null 2>&1; then
+    export V32OPT
+    for t in "features" "collections" "exceptions --exceptions" "iterators --alloc=gc"; do
+        n=${t%% *}; o=; [ "$n" = "$t" ] || o=${t#* }
+        for lv in -O2 -O3; do
+            [ "${UPDATE:-0}" = 1 ] || cp "$here/expected/$n.txt" "$here/expected/opt$lv-$n.txt"
+            run "opt$lv-$n" "$here/$n.cs" 3000 $lv $o -Wno-alloc
+            rm -f "$here/expected/opt$lv-$n.txt"
+        done
+    done
+else
+    echo "skip the v32opt tests (no v32opt)"
+fi
 
 # no bounds checks and null checks everywhere: the same screen
 [ "${UPDATE:-0}" = 1 ] || cp "$here/expected/classes.txt" "$here/expected/nobounds.txt" 2>/dev/null

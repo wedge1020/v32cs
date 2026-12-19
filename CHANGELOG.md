@@ -2,6 +2,36 @@
 
 Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --version`).
 
+## 2026-12-19 (version `20261219-dev`; what an RPG asked for)
+
+Found and added while writing Embers of Qasira, a game of about 3000 lines of C#.
+
+New:
+
+- Iterators: methods with `yield return` and `yield break` that return `IEnumerator<T>` or
+  `IEnumerable<T>`, generic and recursive ones too. The locals live in the iterator's object and a
+  step is a jump, so a step allocates nothing. `yield` in `try`, `using`, lambdas, properties and
+  struct methods is reported.
+- `-O1`, `-O2`, `-O3`, `-Os` and `--opt`: the `.asm` or `.vbin` goes through v32opt.
+- `out _` and `out var _`.
+- `Video.DrawTiles` (a tile layer in one call), `Video.DefineRegionMatrix`, `Synth.VolumeMusic`,
+  `Synth.VolumeSfx`, `v32.GCIdle`, `v32.GCCount`.
+
+Faster:
+
+- The collector: its inner loop is assembly, and it no longer reads strings, arrays of numbers,
+  objects without reference fields, or the scratch memory. A test with 2000 live blocks and a
+  40000-word table went from 2.4 million cycles (ten frames) to 0.17 to 0.34 million.
+- Array initializers of constants (numbers, enums, strings) are tables in ROM, copied at once,
+  instead of an assignment for each element.
+- `foreach` over a `List<T>` reads its storage: 24 cycles an item instead of 91.
+
+Fixed:
+
+- `#version "1.0"` reached the ROM definition as `""1.0""`, which is not valid XML.
+- `c ? 0xFF0000FF : 0xFF00FF00` was a `uint` and could not be given to an `int`, though each of
+  the two could.
+
 ## 2026-12-18 (version `20261218-dev`; the first round)
 
 A C# to C translator for v32cc, after the C# part of the feasibility study, laid out like

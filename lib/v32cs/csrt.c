@@ -94,6 +94,24 @@ void *cs_tmp_alloc(int words)
     return p;
 }
 
+static int cs_in_tmp(void *p);
+/* with the collector: the latest scratch blocks that can hold references, which it reads */
+#ifdef CS_ALLOC_GC
+#define CS_TMP_SCANS 64
+static struct { int *p; int n; } cs_tmp_scans[CS_TMP_SCANS];
+static int cs_tmp_scan_at;
+static void cs_tmp_scanned(int *p, int n)
+{
+    if (!cs_in_tmp(p))
+        return;
+    cs_tmp_scans[cs_tmp_scan_at].p = p;
+    cs_tmp_scans[cs_tmp_scan_at].n = n;
+    cs_tmp_scan_at = (cs_tmp_scan_at + 1) & (CS_TMP_SCANS - 1);
+}
+#else
+#define cs_tmp_scanned(p, n) ((void)0)
+#endif
+
 static int cs_in_tmp(void *p)
 {
     return cs_tmp_ring && (int *)p >= cs_tmp_ring && (int *)p < cs_tmp_ring + CS_TMP_WORDS;
@@ -163,6 +181,8 @@ void *cs_alloc(int words)
     return p;
 }
 
+void *cs_alloc_plain(int words) { return cs_alloc(words); }
+
 void cs_delete(cs_object *o)
 {
     (void)o;
@@ -180,6 +200,8 @@ void cs_arena_release(int mark)
 }
 
 void cs_gc_collect(void) { }
+int cs_gc_idle(int words) { (void)words; return 0; }
+int cs_gc_count(void) { return 0; }
 
 int cs_heap_used(void)
 {
@@ -187,13 +209,16 @@ int cs_heap_used(void)
 }
 
 #elif defined(CS_ALLOC_GC)
-/* Blocks: a two-word header {size in words including the header, with bit 30 = marked
- * and bit 29 = free; the next free block when free}, then the payload. A bitmap marks the
- * payload starts, so a word on the stack counts as a reference only when it points at
- * the start of a block's payload. */
+/* Blocks: a two-word header {size in words including the header, with bit 30 = marked,
+ * bit 29 = free and bit 28 = plain (nothing in it is a reference: strings, arrays of numbers,
+ * objects with no reference fields); the next free block when free}, then the payload. A
+ * bitmap marks the payload starts, so a word counts as a reference only when it points at the
+ * start of a block's payload. Plain blocks are marked but never read, so big tables cost the
+ * collector nothing. */
 #define CS_GC_MARK 0x40000000
 #define CS_GC_FREE 0x20000000
-#define CS_GC_SIZE 0x1FFFFFFF
+#define CS_GC_PLAIN 0x10000000
+#define CS_GC_SIZE 0x0FFFFFFF
 #ifndef CS_GC_THRESHOLD
 #define CS_GC_THRESHOLD (cs_heap_words / 4)
 #endif
@@ -204,8 +229,9 @@ static int cs_gc_top;           /* words handed out from the end */
 static int cs_gc_free_list = -1;
 static int *cs_gc_starts;       /* bitmap of payload starts */
 static int cs_gc_since, cs_gc_used;
+static int cs_gc_runs;
 static int *cs_gc_mstack;
-static int cs_gc_msp, cs_gc_overflow;
+static int cs_gc_overflow;
 
 /* the program's own roots: {address, words} pairs, ended by {0, 0} (written by v32cs) */
 extern void *const cs_gc_roots[];
@@ -224,36 +250,88 @@ static void cs_heap_init(void)
 #define CS_GC_SETBIT(off) (cs_gc_starts[(off) >> 5] |= (1 << ((off) & 31)))
 #define CS_GC_CLRBIT(off) (cs_gc_starts[(off) >> 5] &= ~(1 << ((off) & 31)))
 
-static void cs_gc_consider(int v)
-{
-    int off = v - (int)cs_gc_heap;
-    int *h;
-    if (off < 2 || off >= cs_gc_top || !CS_GC_BIT(off))
-        return;
-    h = cs_gc_heap + off - 2;
-    if (h[0] & (CS_GC_MARK | CS_GC_FREE))
-        return;
-    h[0] |= CS_GC_MARK;
-    if (cs_gc_msp < CS_GC_STACK)
-        cs_gc_mstack[cs_gc_msp++] = off;
-    else
-        cs_gc_overflow = 1;
-}
-
+/* Marks everything the n words at p lead to. One assembly loop does all of it, because this is
+ * where a collection spends its time: a word that is not an address in the heap costs 8 to 11
+ * cycles, a block found costs about 70 and then its own words, if it is not plain.
+ * R1 the next word, R2 the end, R3 and R4 the heap's bounds, R6 the bitmap, R7 the top of the
+ * mark stack, R8 the heap, R10 the mark stack's end. When the mark stack is full a block is
+ * marked but not read: cs_gc_overflow makes the caller look again. */
 static void cs_gc_scan(int *p, int n)
 {
-    int i;
-    for (i = 0; i < n; i++)
-        cs_gc_consider(p[i]);
-}
-
-static void cs_gc_drain(void)
-{
-    while (cs_gc_msp > 0) {
-        int off = cs_gc_mstack[--cs_gc_msp];
-        int *h = cs_gc_heap + off - 2;
-        cs_gc_scan(cs_gc_heap + off, (h[0] & CS_GC_SIZE) - 2);
+    int *end = p + n;
+    int lo = (int)cs_gc_heap + 2, hi = (int)cs_gc_heap + cs_gc_top - 1;
+    int heap = (int)cs_gc_heap, bits = (int)cs_gc_starts;
+    int stack = (int)cs_gc_mstack, full = (int)cs_gc_mstack + CS_GC_STACK, over = 0;
+    asm {
+        "mov R1, {p}"
+        "mov R2, {end}"
+        "mov R3, {lo}"
+        "mov R4, {hi}"
+        "mov R6, {bits}"
+        "mov R7, {stack}"
+        "mov R8, {heap}"
+        "mov R10, {full}"
+        "_cs_gc_word:"
+        "mov R5, R1"
+        "ige R5, R2"
+        "jt R5, _cs_gc_pop"
+        "mov R0, [R1]"
+        "iadd R1, 1"
+        "mov R5, R0"
+        "ilt R5, R3"
+        "jt R5, _cs_gc_word"
+        "mov R5, R0"
+        "igt R5, R4"
+        "jt R5, _cs_gc_word"
+        /* does a block start there? */
+        "mov R5, R0"
+        "isub R5, R8"
+        "mov R9, R5"
+        "shl R9, -5"
+        "iadd R9, R6"
+        "mov R9, [R9]"
+        "and R5, 31"
+        "isgn R5"
+        "shl R9, R5"
+        "and R9, 1"
+        "jf R9, _cs_gc_word"
+        /* not marked yet (0x40000000) nor free (0x20000000)? */
+        "mov R5, [R0-2]"
+        "mov R9, R5"
+        "and R9, 0x60000000"
+        "jt R9, _cs_gc_word"
+        "mov R9, R5"
+        "or R9, 0x40000000"
+        "mov [R0-2], R9"
+        "and R5, 0x10000000"
+        "jt R5, _cs_gc_word"
+        "mov R5, R7"
+        "ige R5, R10"
+        "jt R5, _cs_gc_full"
+        "mov [R7], R0"
+        "iadd R7, 1"
+        "jmp _cs_gc_word"
+        "_cs_gc_full:"
+        "mov R5, 1"
+        "mov {over}, R5"
+        "jmp _cs_gc_word"
+        /* this block is done: the next one on the mark stack */
+        "_cs_gc_pop:"
+        "mov R5, R7"
+        "mov R0, {stack}"
+        "ieq R5, R0"
+        "jt R5, _cs_gc_done"
+        "isub R7, 1"
+        "mov R1, [R7]"
+        "mov R2, [R1-2]"
+        "and R2, 0x0FFFFFFF"
+        "iadd R2, R1"
+        "isub R2, 2"
+        "jmp _cs_gc_word"
+        "_cs_gc_done:"
     }
+    if (over)
+        cs_gc_overflow = 1;
 }
 
 static int cs_gc_sp(void)
@@ -266,29 +344,26 @@ static int cs_gc_sp(void)
 static void cs_gc_run(void)
 {
     int i, off, sp, prev_free = -1;
-    cs_gc_msp = 0;
     cs_gc_overflow = 0;
     /* roots */
     for (i = 0; cs_gc_roots[i]; i += 2) {
         cs_gc_scan((int *)cs_gc_roots[i], (int)cs_gc_roots[i + 1]);
-        cs_gc_drain();
     }
-    cs_gc_consider((int)cs_exc);
-    if (cs_tmp_ring)
-        cs_gc_scan(cs_tmp_ring, CS_TMP_WORDS);
-    cs_gc_drain();
+    cs_gc_scan((int *)&cs_exc, 1);
+    /* the scratch arrays that can hold references (params, string.Concat) */
+    for (i = 0; i < CS_TMP_SCANS; i++)
+        if (cs_tmp_scans[i].n)
+            cs_gc_scan(cs_tmp_scans[i].p, cs_tmp_scans[i].n);
     sp = cs_gc_sp();
     cs_gc_scan((int *)sp, 0x400000 - sp);
-    cs_gc_drain();
     while (cs_gc_overflow) {
         /* the mark stack filled up: rescan the marked blocks */
         cs_gc_overflow = 0;
         for (off = 0; off < cs_gc_top;) {
             int *h = cs_gc_heap + off;
             int size = h[0] & CS_GC_SIZE;
-            if (h[0] & CS_GC_MARK)
+            if ((h[0] & (CS_GC_MARK | CS_GC_PLAIN)) == CS_GC_MARK)
                 cs_gc_scan(h + 2, size - 2);
-            cs_gc_drain();
             off += size;
         }
     }
@@ -325,6 +400,7 @@ static void cs_gc_run(void)
         }
     }
     cs_gc_since = 0;
+    cs_gc_runs++;
 }
 
 static int *cs_gc_take(int need)
@@ -362,10 +438,10 @@ static int *cs_gc_take(int need)
     return 0;
 }
 
-void *cs_alloc(int words)
+static void *cs_gc_alloc(int words, int flags)
 {
     int need = (words < 1 ? 1 : words) + 2;
-    int *h;
+    int *h, size;
     if (cs_gc_since > CS_GC_THRESHOLD)
         cs_gc_run();
     h = cs_gc_take(need);
@@ -378,12 +454,19 @@ void *cs_alloc(int words)
         }
     }
     cs_gc_since += need;
-    cs_gc_used += h[0];
+    size = h[0];
+    cs_gc_used += size;
+    h[0] = size | flags;
     h[1] = 0;
     CS_GC_SETBIT((int)(h - cs_gc_heap) + 2);
-    memset(h + 2, 0, (h[0] & CS_GC_SIZE) - 2);
+    memset(h + 2, 0, size - 2);
     return h + 2;
 }
+
+void *cs_alloc(int words) { return cs_gc_alloc(words, 0); }
+
+/* a block with no references in it, which the collector need not read */
+void *cs_alloc_plain(int words) { return cs_gc_alloc(words, CS_GC_PLAIN); }
 
 void cs_delete(cs_object *o)
 {
@@ -411,6 +494,18 @@ void cs_gc_collect(void)
     cs_gc_run();
 }
 
+/* a good moment to collect (a fade, a menu opening): does it only when at least `words`
+ * words were allocated since the last time */
+int cs_gc_idle(int words)
+{
+    if (cs_gc_since < words)
+        return 0;
+    cs_gc_run();
+    return 1;
+}
+
+int cs_gc_count(void) { return cs_gc_runs; }
+
 int cs_heap_used(void)
 {
     return cs_gc_used;
@@ -430,6 +525,8 @@ void *cs_alloc(int words)
     return p;
 }
 
+void *cs_alloc_plain(int words) { return cs_alloc(words); }
+
 void cs_delete(cs_object *o)
 {
     int start, end;
@@ -444,6 +541,8 @@ void cs_delete(cs_object *o)
 int cs_arena_mark(void) { return 0; }
 void cs_arena_release(int mark) { (void)mark; }
 void cs_gc_collect(void) { }
+int cs_gc_idle(int words) { (void)words; return 0; }
+int cs_gc_count(void) { return 0; }
 
 int cs_heap_used(void)
 {
@@ -461,7 +560,7 @@ float cs_peekf(int a) { return *(volatile float *)a; }
 
 static cs_string *cs_str_alloc(int n, int tmp)
 {
-    cs_string *s = (cs_string *)(tmp ? cs_tmp_alloc(4 + n + 1) : cs_alloc(4 + n + 1));
+    cs_string *s = (cs_string *)(tmp ? cs_tmp_alloc(4 + n + 1) : cs_alloc_plain(4 + n + 1));
     s->t = CS_SYSTEM_STRING;
     s->len = n;
     s->p = (const char *)((int *)s + 4);
@@ -802,7 +901,7 @@ cs_array *cs_str_tochararray(cs_string *s)
 {
     cs_array *a;
     cs_nz(s);
-    a = cs_newarr(s->len, 1);
+    a = cs_newarr_plain(s->len, 1);
     memcpy((int *)(a + 1), CS_SP(s), s->len);
     return a;
 }
@@ -861,6 +960,34 @@ cs_delegate cs_dn(cs_delegate d)
     if (!d.fn)
         cs_fail(CS_K_NULL, 0);
     return d;
+}
+
+/* ---- iterators ------------------------------------------------------------------------- */
+
+/* Iterator<T> (Collections.cs), as far as its current value */
+typedef struct {
+    const cs_type *t;
+    int state, step, words;
+} cs_iter;
+
+int cs_iter_step(cs_object *o)
+{
+    cs_iter *it = (cs_iter *)cs_nn(o);
+    if (it->state < 0)
+        return 0;
+    return ((int (*)(cs_iter *))it->step)(it);
+}
+
+/* the same method from its start; only an iterator that has not started can be copied, which is
+ * what IEnumerable's holds */
+cs_object *cs_iter_copy(cs_object *o)
+{
+    cs_iter *it = (cs_iter *)cs_nn(o), *n;
+    if (it->state)
+        cs_fail(CS_K_INVALIDOP, "This iterator has already started.");
+    n = (cs_iter *)cs_alloc(it->words);
+    memcpy(n, it, it->words);
+    return (cs_object *)n;
 }
 
 /* ---- objects and types -------------------------------------------------------------------- */
@@ -1003,36 +1130,54 @@ cs_string *cs_obj_typename(cs_object *o)
 
 const cs_type cs_array_type = {0, "array", 4, 0, 0, 0};
 
-cs_array *cs_newarr(int n, int esize)
+static cs_array *cs_newarr_k(int n, int esize, int plain)
 {
     cs_array *a;
     if (n < 0)
         cs_fail(CS_K_OVERFLOW, "Arithmetic operation resulted in an overflow.");
-    a = (cs_array *)cs_alloc(4 + n * esize);
+    a = (cs_array *)(plain ? cs_alloc_plain(4 + n * esize) : cs_alloc(4 + n * esize));
     a->t = &cs_array_type;
     a->length = n;
     a->esize = esize;
+    return a;
+}
+
+cs_array *cs_newarr(int n, int esize) { return cs_newarr_k(n, esize, 0); }
+
+/* an array whose elements hold no references: the collector does not read it */
+cs_array *cs_newarr_plain(int n, int esize) { return cs_newarr_k(n, esize, 1); }
+
+/* an array with its values from a table in ROM; cols is 0 for a one-dimensional one */
+cs_array *cs_newarr_rom(const void *from, int n, int esize, int cols, int plain)
+{
+    cs_array *a = cs_newarr_k(n, esize, plain);
+    memcpy(a + 1, from, n * esize);
+    a->cols = cols;
     return a;
 }
 
 cs_array *cs_tmp_array(int n, int esize)
 {
     cs_array *a = (cs_array *)cs_tmp_alloc(4 + n * esize);
+    cs_tmp_scanned((int *)a, 4 + n * esize);
     a->t = &cs_array_type;
     a->length = n;
     a->esize = esize;
     return a;
 }
 
-cs_array *cs_newarr2(int rows, int cols, int esize)
+static cs_array *cs_newarr2_k(int rows, int cols, int esize, int plain)
 {
     cs_array *a;
     if (rows < 0 || cols < 0)
         cs_fail(CS_K_OVERFLOW, "Arithmetic operation resulted in an overflow.");
-    a = cs_newarr(rows * cols, esize);
+    a = cs_newarr_k(rows * cols, esize, plain);
     a->cols = cols;
     return a;
 }
+
+cs_array *cs_newarr2(int rows, int cols, int esize) { return cs_newarr2_k(rows, cols, esize, 0); }
+cs_array *cs_newarr2_plain(int rows, int cols, int esize) { return cs_newarr2_k(rows, cols, esize, 1); }
 
 int cs_ck(cs_array *a, int i)
 {
@@ -1889,7 +2034,7 @@ int cs_box_hash(cs_object *a)
         {(void *)cs_box_##name##_ts, (void *)cs_box_equals, (void *)cs_box_hash}}; \
     cs_object *cs_box_##name(ty v) \
     { \
-        cs_boxt_##name *b = (cs_boxt_##name *)cs_alloc(sizeof(cs_boxt_##name)); \
+        cs_boxt_##name *b = (cs_boxt_##name *)cs_alloc_plain(sizeof(cs_boxt_##name)); \
         b->t = &cs_box_##name##_type.t; \
         b->v = v; \
         return (cs_object *)b; \
@@ -2641,6 +2786,57 @@ void cs_video_print(int x, int y, cs_string *s)
     select_texture(tex);
 }
 
+/* A layer of tiles, as much of it as the screen shows. Each cell of the map is a region of the
+ * selected texture, or negative for nothing; the map's point (camx, camy) is the screen's top
+ * left corner. About 12 cycles a tile. */
+void cs_video_tiles(cs_array *map, int cols, int camx, int camy, int tw, int th)
+{
+    int *row;
+    int rows, x0, y0, x1, y1, n, sx, sy;
+    if (!map)
+        cs_fail(CS_K_NULL, 0);
+    if (cols < 1 || tw < 1 || th < 1)
+        cs_fail(CS_K_RANGE, "DrawTiles: the columns and the tile size must be at least 1.");
+    rows = map->length / cols;
+    x0 = camx > 0 ? camx / tw : 0;
+    y0 = camy > 0 ? camy / th : 0;
+    x1 = camx + 639 < 0 ? -1 : (camx + 639) / tw;
+    y1 = camy + 359 < 0 ? -1 : (camy + 359) / th;
+    if (x1 >= cols)
+        x1 = cols - 1;
+    if (y1 >= rows)
+        y1 = rows - 1;
+    n = x1 - x0 + 1;
+    if (n < 1)
+        return;
+    sx = x0 * tw - camx;
+    for (; y0 <= y1; y0++) {
+        row = (int *)(map + 1) + y0 * cols + x0;
+        sy = y0 * th - camy;
+        asm {
+            "mov R0, {sy}"
+            "out GPU_DrawingPointY, R0"
+            "mov R1, {row}"
+            "mov R2, {sx}"
+            "mov R3, {n}"
+            "mov R4, {tw}"
+            "_cs_tiles_next:"
+            "mov R0, [R1]"
+            "iadd R1, 1"
+            "mov R5, R0"
+            "ilt R5, 0"
+            "jt R5, _cs_tiles_skip"
+            "out GPU_SelectedRegion, R0"
+            "out GPU_DrawingPointX, R2"
+            "out GPU_Command, GPUCommand_DrawRegion"
+            "_cs_tiles_skip:"
+            "iadd R2, R4"
+            "isub R3, 1"
+            "jt R3, _cs_tiles_next"
+        }
+    }
+}
+
 void cs_set_blending(int mode) { set_blending_mode(mode); }
 
 int cs_pad_connected(void) { return gamepad_is_connected() ? 1 : 0; }
@@ -2679,6 +2875,8 @@ int cs_synth_playing(const int *c) { return synth_playing(c); }
 int cs_synth_music_playing(void) { return synth_music_playing(); }
 void cs_synth_note(int v, const int *i, int n, int f, int vol) { synth_note(v, i, n, f, vol); }
 void cs_synth_volume(int l) { synth_volume(l); }
+void cs_synth_volume_music(int l) { synth_volume_music(l); }
+void cs_synth_volume_sfx(int l) { synth_volume_sfx(l); }
 #else
 static void cs_no_synth(void) { cs_panic("Synth needs a #tone file", 0); }
 void cs_synth_play(const int *c) { (void)c; cs_no_synth(); }
@@ -2689,6 +2887,8 @@ int cs_synth_playing(const int *c) { (void)c; cs_no_synth(); return 0; }
 int cs_synth_music_playing(void) { cs_no_synth(); return 0; }
 void cs_synth_note(int v, const int *i, int n, int f, int vol) { (void)v; (void)i; (void)n; (void)f; (void)vol; cs_no_synth(); }
 void cs_synth_volume(int l) { (void)l; cs_no_synth(); }
+void cs_synth_volume_music(int l) { (void)l; cs_no_synth(); }
+void cs_synth_volume_sfx(int l) { (void)l; cs_no_synth(); }
 #endif
 
 /* ---- start and end ------------------------------------------------------------------------- */

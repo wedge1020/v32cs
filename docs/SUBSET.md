@@ -58,9 +58,9 @@ same value (`0.33333334`, `3.4028235E+38`).
   class`, `struct`, `new()`, an interface or a base class). Each instantiation becomes its own C
   code, as in C++ templates. Type arguments of generic methods are inferred, through lambdas too.
 - **Methods**: `ref` and `out` parameters (`out var x`), `params` arrays, optional parameters
-  and named arguments, overloading, expression bodies. An `init` accessor works as `set`.
+  and named arguments, overloading, expression bodies; `out _` for a value you do not want. An `init` accessor works as `set`.
 - **Statements**: `if`, `while`, `do`, `for`, `foreach` (arrays, strings, `List`, `Dictionary`,
-  `Queue`, `Stack`, and any type with a `GetEnumerator()` of the usual shape), `switch` on
+  `Queue`, `Stack`, a method with `yield`, and any type with a `GetEnumerator()` of the usual shape), `switch` on
   integers, enums, chars and strings (with `goto case`, `goto default` and patterns), `break`,
   `continue`, `goto`, `return`, `using`, `lock`-free code only.
 - **Expressions**: `is` and `as`, casts, `?:`, `??` and `??=`, `?.`, `nameof`, `typeof(T).Name`,
@@ -74,6 +74,9 @@ same value (`0.33333334`, `3.4028235E+38`).
   `Comparison<T>`; method groups (static and instance), **lambdas** with captured locals and
   parameters, and `event` fields with `+=`, `-=` and `?.Invoke(...)` (a delegate holds any
   number of handlers).
+- **Iterators**: a method that returns `IEnumerator<T>` or `IEnumerable<T>` may use `yield
+  return` and `yield break`, in any loop or `switch`, and is run by `foreach` or step by step with
+  `MoveNext()` and `Current`. See "Iterators" below.
 - **Exceptions** with `--exceptions`: `try`, `catch` (by type, with `when`), `finally`, `throw`
   and `throw;`, your own exception classes. Without it, see "Exceptions" below.
 - **`using`** statements and declarations call `Dispose()` on the way out, in both exception
@@ -108,16 +111,16 @@ the indexer, `Length`).
 
 | class | what |
 |---|---|
-| `Video` | `ClearScreen`, `SelectTexture`, `SelectRegion`, `DefineRegion...`, `DrawRegionAt` (and zoomed, rotated), `SetDrawingScale`, `SetDrawingAngle`, `SetMultiplyColor`, `SetBlendingMode`, `Print(x, y, text)` with the BIOS font, `FillRect` |
+| `Video` | `ClearScreen`, `SelectTexture`, `SelectRegion`, `DefineRegion...`, `DrawRegionAt` (and zoomed, rotated), `SetDrawingScale`, `SetDrawingAngle`, `SetMultiplyColor`, `SetBlendingMode`, `DefineRegionMatrix`, `DrawTiles(map, columns, cameraX, cameraY, tileW, tileH)` (a whole tile layer, fast), `Print(x, y, text)` with the BIOS font, `FillRect` |
 | `Color` | `RGB`, `RGBA`, `GrayLevel` and named colors (ints in the console's 0xAABBGGRR form) |
 | `Gamepad` | `Select(port)`, `IsConnected`, `IsHeld`, `IsPressed`, `IsReleased` (by `Button`), and the raw `Left()`, `ButtonA()`, ... counters |
 | `Audio` | `PlaySound` (returns the channel), `PlaySoundInChannel`, `SelectChannel`, `SetChannelVolume`, `SetChannelSpeed`, `SetSoundLoop`, `StopChannel`, `IsPlaying`, `StopAll` |
 | `Time` | `EndFrame` (wait for the next frame: the heart of a game loop), `Wait(frames)`, `FrameCounter`, `Seed` |
-| `Synth` | V32SYNTH music and effects from a `#tone` file: `Play`, `Sfx`, `Stop`, `IsPlaying`, `Note`, `Volume` |
+| `Synth` | V32SYNTH music and effects from a `#tone` file: `Play`, `Sfx`, `Stop`, `IsPlaying`, `Note`, `Volume`, `VolumeMusic`, `VolumeSfx` |
 | `MemoryCard` | `State()` (`None`, `Ready`, `Blank`, `Foreign`), `Save(name, int[])`, `Load(name)`, `SaveText`, `LoadText`, `Exists`, `Delete`, `FreeWords` |
 
 And `v32`, in the global namespace: `v32.Delete(obj)`, `v32.Free(obj)`, `v32.ArenaMark()`,
-`v32.ArenaRelease(mark)`, `v32.GCCollect()`, `v32.HeapUsed()`, `v32.Peek(address)`,
+`v32.ArenaRelease(mark)`, `v32.GCCollect()`, `v32.GCIdle(words)`, `v32.GCCount()`, `v32.HeapUsed()`, `v32.Peek(address)`,
 `v32.Poke(address, value)`.
 
 Methods marked `[Native("c_name")] extern` call a C function of that name: that is how the
@@ -158,8 +161,11 @@ Nothing is collected unless you ask for it, as in v32c++. `--alloc` picks the st
   menu. `v32.Delete` does nothing.
 - `--alloc=gc`: a mark-and-sweep collector frees objects nothing refers to. It runs when
   `--gc-threshold` words have been allocated (a quarter of the heap by default), or on
-  `v32.GCCollect()`. A collection walks the whole heap, so a game that allocates every frame
-  will see pauses.
+  `v32.GCCollect()`. A collection reads the live objects that can hold references; strings,
+  arrays of numbers and objects without reference fields are kept but never read, so big maps and
+  tables cost it next to nothing. Expect 80 to 100 cycles for each live object: 1000 of them take
+  under half a frame. `v32.GCIdle(words)` collects only if that many words were allocated
+  since the last time: call it where a pause cannot be seen, such as a fade or a level change.
 
 `--heap-words` sizes the arena or the collector's heap (default: all the free memory but
 131072 words kept for the C library).
@@ -168,6 +174,24 @@ Some C# allocates where it is easy to miss: a lambda that captures locals (its e
 delegate `+=` (the list of handlers), boxing a value type, string concatenation and
 interpolation, `params` arrays. Under `--alloc=malloc` these live until the program ends unless
 you delete them, which is fine for things made once and worth knowing for things made every frame.
+
+## Iterators
+
+```csharp
+static IEnumerator<int> Opening(Npc elder)
+{
+    elder.WalkTo(120, 80);
+    yield return 60;                    // the caller waits 60 frames, then calls MoveNext() again
+    foreach (string line in speech) { Say(line); yield return 30; }
+}
+```
+
+The method's parameters and locals live in the iterator's object, so calling it allocates once
+and the steps allocate nothing: good for scripts, cutscenes and battle actions. Each
+`foreach` over an `IEnumerable<T>` starts the method again with the same arguments. As in C#, `ref`
+and `out` parameters are not allowed. Not supported yet: `yield` inside `try` or `using`, in a
+struct's method, in a lambda, or in a property; `Dispose()` and `Reset()` on an iterator; and
+`List<T>` as an `IEnumerable<T>`.
 
 ## Exceptions
 
@@ -185,9 +209,8 @@ an error that names the option.
 
 | C# feature | why, and what to use |
 |---|---|
-| LINQ (`System.Linq`, query expressions) | no `IEnumerable` machinery: loops, or `List`'s `Find`, `FindAll`, `ConvertAll`, `Sort` |
+| LINQ (`System.Linq`, query expressions) | not written: loops, iterators, or `List`'s `Find`, `FindAll`, `ConvertAll`, `Sort` |
 | `async`, `await`, threads, `lock` | one CPU, no scheduler: do the work a little each frame |
-| `yield return` (iterators) | not yet: return a `List` or an array |
 | reflection (`System.Reflection`, `GetType().GetMethods()`, attributes at run time) | only `GetType().Name` and `typeof(T).Name` |
 | `dynamic` | no run-time binding |
 | nullable value types (`int?`) | not yet: a flag beside the value, or a class |

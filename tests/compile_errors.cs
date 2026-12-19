@@ -11,6 +11,15 @@ class Box : Shape
     public int Volume() => undefinedName * 2;
 }
 
+static class Iter
+{
+    static int Bad() { yield return 1; }
+    static System.Collections.Generic.IEnumerator<int> ByRef(ref int x) { yield return x; }
+    static System.Collections.Generic.IEnumerator<int> Mixed(int x) { if (x > 1) return null; yield return "a"; }
+    static System.Collections.Generic.IEnumerator<int> Tried() { try { yield return 1; } finally { } }
+    static void Lam() { System.Action a = () => { yield break; }; }
+}
+
 static class Program
 {
     static int Twice(int x) => x * 2;

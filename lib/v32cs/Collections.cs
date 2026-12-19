@@ -10,6 +10,34 @@ namespace System.Collections.Generic
         public KeyNotFoundException(string message) : base(message) { }
     }
 
+    /// What a method with yield returns: MoveNext() runs it to its next yield return.
+    public interface IEnumerator<T>
+    {
+        T Current { get; }
+        bool MoveNext();
+    }
+
+    public interface IEnumerable<T>
+    {
+        IEnumerator<T> GetEnumerator();
+    }
+
+    /// The object behind a method with yield; the method's parameters and locals follow it in
+    /// memory (see emit_iterator in emit.c, which knows these fields).
+    public sealed class Iterator<T> : IEnumerator<T>, IEnumerable<T>
+    {
+        int _state;                 // 0 not started, n after the nth yield, -1 ended
+        int _step;                  // the C function of the body
+        int _words;                 // the object's size
+        T _current;
+        public T Current => _current;
+        public bool MoveNext() => Step(this);
+        /// A fresh run of the method with the same arguments, so an IEnumerable can be used twice.
+        public IEnumerator<T> GetEnumerator() => (Iterator<T>)Copy(this);
+        [Native("cs_iter_step")] static extern bool Step(object it);
+        [Native("cs_iter_copy")] static extern object Copy(object it);
+    }
+
     public class List<T> : IDisposable
     {
         T[] _items;

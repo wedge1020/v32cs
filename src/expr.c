@@ -958,6 +958,8 @@ static Member *pick_overload(Fn *f, Vec *cands, Arg *args, int na, Vec *targs, i
     return best.m;
 }
 
+static char *newarr_fn(Type *et, int rank);
+
 static int borrows(Member *m)
 {
     return find_attr(&m->attrs, "Borrow") != NULL;
@@ -981,7 +983,7 @@ static void convert_args(Fn *f, Member *m, Arg *args, int na, Pick *pk, Vec *out
             char *t = new_tmp(f);
             Buf b = {0};
             need_decl(et->d ? et->d : NULL);
-            buf_printf(&b, "({ cs_array *%s = %s(%d, sizeof(%s)); ", t, borrow ? "cs_tmp_array" : "cs_newarr", n < 0 ? 0 : n,
+            buf_printf(&b, "({ cs_array *%s = %s(%d, sizeof(%s)); ", t, borrow ? "cs_tmp_array" : newarr_fn(et, 1), n < 0 ? 0 : n,
                        ctype(et));
             for (j = i; j < na; j++) {
                 int save = f->ntmp;
@@ -1072,6 +1074,12 @@ static void prep_args(Fn *f, Vec *nodes, Arg **out, int *n)
         a[i].mod = an->flags & (NF_REF | NF_OUT);
         if (an->flags & NF_IN)
             a[i].mod = 0;
+        /* out _ (and out var _): a place for a value nobody reads */
+        if ((an->flags & NF_OUT) && an->name && !strcmp(an->name, "_") &&
+            (an->flags & NF_OUTVAR || (an->kind == E_NAME && !find_local(f, "_", NULL)))) {
+            an->flags |= NF_OUTVAR;
+            an->name = "$discard";
+        }
         if (an->flags & NF_OUTVAR) {
             a[i].outvar = 1;
             a[i].x.k = XV;
@@ -2804,6 +2812,12 @@ static X index_x(Fn *f, Node *n)
 
 static char *array_fill(Fn *f, Type *at, Node *init, int line);
 
+/* the run time's array maker: the plain one when the elements hold no references */
+static char *newarr_fn(Type *et, int rank)
+{
+    return xprintf("cs_newarr%s%s", rank == 2 ? "2" : "", type_holds_refs(et) ? "" : "_plain");
+}
+
 static char *new_array_c(Fn *f, Type *at, Vec *dims, Node *init, int line)
 {
     Type *et = at->elem;
@@ -2819,26 +2833,85 @@ static char *new_array_c(Fn *f, Type *at, Vec *dims, Node *init, int line)
                 error_at(line, "the array is %lld long but its initializer has %d values", nx.iv, init->list.n);
             return array_fill(f, at, init, line);
         }
-        return xprintf("cs_newarr(%s, sizeof(%s))", n, ctype(et));
+        return xprintf("%s(%s, sizeof(%s))", newarr_fn(et, 1), n, ctype(et));
     }
     if (at->rank == 2) {
         if (init)
             return array_fill(f, at, init, line);
-        return xprintf("cs_newarr2(%s, %s, sizeof(%s))", exv(f, dims->v[0], t_int), exv(f, dims->v[1], t_int), ctype(et));
+        return xprintf("%s(%s, %s, sizeof(%s))", newarr_fn(et, 2), exv(f, dims->v[0], t_int), exv(f, dims->v[1], t_int), ctype(et));
     }
     error_at(line, "arrays of rank 3 are not supported");
     return "0";
 }
 
+/* could this be a constant? (judged without translating it) */
+static int const_looking(Node *n)
+{
+    switch (n->kind) {
+    case E_INT: case E_FLOAT: case E_STR: case E_CHAR: case E_BOOL: case E_NULL: case E_NAME:
+        return 1;
+    case E_MEMBER:
+        return n->a && const_looking(n->a);
+    case E_PAREN: case E_CAST:
+        return n->a && const_looking(n->a);
+    case E_UNARY:
+        return (n->op == '-' || n->op == '+' || n->op == '~') && const_looking(n->a);
+    case E_BINARY:
+        return const_looking(n->a) && const_looking(n->b);
+    }
+    return 0;
+}
+
+/* array values that are all constants (numbers, or strings) become a table in ROM, copied in one
+ * go: smaller and faster than an assignment for each. Returns its name, or NULL. */
+static char *rom_table(Fn *f, Type *et, Vec *vals)
+{
+    static int count;
+    Buf b = {0};
+    int i, str = is_string(et);
+    char *name;
+    if (vals->n < 4 || g_probe || is_long_type(et) || !(is_prim(et) || et->k == TY_ENUM || str))
+        return NULL;
+    for (i = 0; i < vals->n; i++)
+        if (!const_looking(vals->v[i]))
+            return NULL;
+    for (i = 0; i < vals->n; i++) {
+        X x = ex(f, vals->v[i], et);
+        if (!(x.cst == 1 || x.cst == 2 || (str && (x.cst == 3 || (x.t && x.t->k == TY_NULL)))))
+            return NULL;
+    }
+    for (i = 0; i < vals->n; i++)
+        buf_printf(&b, "%s%s", i ? (i % 16 ? ", " : ",\n    ") : "", exv(f, vals->v[i], et));
+    name = xprintf("cs_tab%d", count++);
+    buf_printf(&o_data, "static %s const %s[] = {\n    %s};\n", ctype(et), name, b.s);
+    return name;
+}
+
 static char *array_fill(Fn *f, Type *at, Node *init, int line)
 {
     Buf b = {0};
-    char *t = new_tmp(f);
+    char *t = new_tmp(f), *rom;
     Type *et = at->elem;
     int i;
+    if (at->rank == 1 && (rom = rom_table(f, et, &init->list)))
+        return xprintf("cs_newarr_rom(%s, %d, sizeof(%s), 0, %d)", rom, init->list.n, ctype(et), !type_holds_refs(et));
+    if (at->rank == 2) {
+        Vec all = {0};
+        int ok = init->list.n > 0, k;
+        for (i = 0; ok && i < init->list.n; i++) {
+            Node *row = init->list.v[i];
+            if (row->kind != E_ARRAYINIT || row->list.n != ((Node *)init->list.v[0])->list.n)
+                ok = 0;
+            for (k = 0; ok && k < row->list.n; k++)
+                vec_push(&all, row->list.v[k]);
+        }
+        if (ok && (rom = rom_table(f, et, &all)))
+            return xprintf("cs_newarr_rom(%s, %d, sizeof(%s), %d, %d)", rom, all.n, ctype(et), all.n / init->list.n,
+                           !type_holds_refs(et));
+    }
     if (at->rank == 2) {
         int rows = init->list.n, cols = rows ? ((Node *)init->list.v[0])->list.n : 0, k = 0;
-        buf_printf(&b, "({ cs_array *%s = cs_newarr2(%d, %d, sizeof(%s)); ", t, rows, cols, ctype(et));
+        buf_printf(&b, "({ cs_array *%s = %s(%d, %d, sizeof(%s)); ", t, newarr_fn(et, 2), rows, cols, ctype(et));
         for (i = 0; i < rows; i++) {
             Node *row = init->list.v[i];
             int j;
@@ -2852,7 +2925,7 @@ static char *array_fill(Fn *f, Type *at, Node *init, int line)
         buf_printf(&b, "%s; })", t);
         return b.s;
     }
-    buf_printf(&b, "({ cs_array *%s = cs_newarr(%d, sizeof(%s)); ", t, init->list.n, ctype(et));
+    buf_printf(&b, "({ cs_array *%s = %s(%d, sizeof(%s)); ", t, newarr_fn(et, 1), init->list.n, ctype(et));
     for (i = 0; i < init->list.n; i++) {
         Node *e = init->list.v[i];
         char *c;
@@ -3610,6 +3683,10 @@ static X cond_x(Fn *f, Node *n, Type *want)
             return xerr();
         }
         t = want;
+    } else if (want != t_uint && a.hex + b.hex > 0 && (a.hex || a.t == t_int) && (b.hex || b.t == t_int)) {
+        /* colors and bit patterns: 0xFF0000FF is an int wherever an int is expected, so a choice of
+           two is one too */
+        return xv(t_int, xprintf("(%s ? (int)(%s) : (int)(%s))", c, val(f, &a), val(f, &b)));
     } else if (a.t == b.t)
         t = a.t;
     else if (a.t->k == TY_NULL)

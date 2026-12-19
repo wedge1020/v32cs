@@ -1,11 +1,17 @@
 compile_errors.cs:11: error: 'undefinedName' is not defined here
-compile_errors.cs:20: error: cannot convert string to int
-compile_errors.cs:21: error: Twice takes 1 argument, not these: (string)
-compile_errors.cs:23: error: Box has no member named Missing
-compile_errors.cs:24: error: try/catch needs exceptions, which are off: compile with --exceptions
-compile_errors.cs:24: note: without --exceptions, throw stops the program with its message; finally and using still work
-compile_errors.cs:25: error: Tune is a #tone file: name a song, effect or instrument in it (Tune.NAME)
-compile_errors.cs:26: error: dynamic is not supported (there is no run-time binding)
-compile_errors.cs:27: error: nullable value types (int?) are not supported: use a flag beside the value, or a class
-compile_errors.cs:29: error: int[] has no member named Count (an array has Length)
+compile_errors.cs:16: error: a method with yield returns IEnumerator<T> or IEnumerable<T>, not int
+compile_errors.cs:17: error: a method with yield cannot have ref or out parameters
+compile_errors.cs:18: error: a method with yield returns its values with yield return, and ends with yield break
+compile_errors.cs:18: error: cannot convert string to int
+compile_errors.cs:19: error: yield inside try or using is not supported: leave the try block first
+compile_errors.cs:20: error: yield is only for a method that returns IEnumerator<T> or IEnumerable<T>, not for a lambda or a property
+compile_errors.cs:29: error: cannot convert string to int
+compile_errors.cs:30: error: Twice takes 1 argument, not these: (string)
+compile_errors.cs:32: error: Box has no member named Missing
+compile_errors.cs:33: error: try/catch needs exceptions, which are off: compile with --exceptions
+compile_errors.cs:33: note: without --exceptions, throw stops the program with its message; finally and using still work
+compile_errors.cs:34: error: Tune is a #tone file: name a song, effect or instrument in it (Tune.NAME)
+compile_errors.cs:35: error: dynamic is not supported (there is no run-time binding)
+compile_errors.cs:36: error: nullable value types (int?) are not supported: use a flag beside the value, or a class
+compile_errors.cs:38: error: int[] has no member named Count (an array has Length)
 exit 1

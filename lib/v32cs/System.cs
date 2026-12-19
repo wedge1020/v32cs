@@ -843,6 +843,11 @@ public static class v32
     [Native("cs_arena_release")] public static extern void ArenaRelease(int mark);
     /// Collects now (--alloc=gc); nothing in the other modes.
     [Native("cs_gc_collect")] public static extern void GCCollect();
+    /// Collects (--alloc=gc) when at least this many words were allocated since the last
+    /// collection; true if it did. For the moments when a pause does not show: a fade, a menu.
+    [Native("cs_gc_idle")] public static extern bool GCIdle(int words);
+    /// Collections so far.
+    [Native("cs_gc_count")] public static extern int GCCount();
     /// Words in use on the heap.
     [Native("cs_heap_used")] public static extern int HeapUsed();
     [Native("cs_peek")] public static extern int Peek(int address);

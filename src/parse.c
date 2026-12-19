@@ -1367,10 +1367,16 @@ static Node *stmt(void)
         return new_node(S_EMPTY, line);
     }
     if (is_id(T, "yield") && (TK(1)->kind == TK_KW && (TK(1)->kw == KW_return || TK(1)->kw == KW_break))) {
-        error_at(line, "yield (iterators) is not supported: return a List or an array instead");
-        skip_statement();
-        accept_op(';');
-        return new_node(S_EMPTY, line);
+        /* a: the value; NULL: yield break */
+        n = new_node(S_YIELD, line);
+        next();
+        if (T->kw == KW_return) {
+            next();
+            n->a = expr();
+        } else
+            next();
+        expect_op(';');
+        return n;
     }
     if (T->kind == TK_ID && is_op(TK(1), ':') && !is_op(TK(2), ':')) {
         n = new_node(S_LABEL, line);

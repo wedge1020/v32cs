@@ -1,6 +1,5 @@
 syntax_errors.cs:3: error: System.Linq (LINQ) is not supported: use loops, or List's Find, FindAll, ConvertAll and Sort
 syntax_errors.cs:7: error: async is not supported (Vircon32 has one thread: do the work a little each frame)
-syntax_errors.cs:8: error: yield (iterators) is not supported: return a List or an array instead
 syntax_errors.cs:11: error: 'unsafe' is not supported
 syntax_errors.cs:12: error: query expressions (LINQ) are not supported: use a loop, or List's Find, FindAll, ConvertAll and Sort
 syntax_errors.cs:13: error: tuples are not supported: use a struct, or out parameters

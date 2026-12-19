@@ -40,6 +40,9 @@ namespace Vircon32
         [Native("define_region")] public static extern void DefineRegion(int minX, int minY, int maxX, int maxY, int hotspotX, int hotspotY);
         [Native("define_region_topleft")] public static extern void DefineRegionTopLeft(int minX, int minY, int maxX, int maxY);
         [Native("define_region_center")] public static extern void DefineRegionCenter(int minX, int minY, int maxX, int maxY);
+        /// Regions in a grid, numbered from firstRegion, row by row: the first one's corners and
+        /// hotspot, how many across and down, and the pixels between them.
+        [Native("define_region_matrix")] public static extern void DefineRegionMatrix(int firstRegion, int minX, int minY, int maxX, int maxY, int hotspotX, int hotspotY, int across, int down, int gap);
         [Native("set_multiply_color")] public static extern void SetMultiplyColor(int color);
         [Native("set_drawing_point")] public static extern void SetDrawingPoint(int x, int y);
         [Native("set_drawing_scale")] public static extern void SetDrawingScale(float scaleX, float scaleY);
@@ -50,6 +53,10 @@ namespace Vircon32
         [Native("draw_region_zoomed_at")] public static extern void DrawRegionZoomedAt(int x, int y);
         [Native("draw_region_rotated_at")] public static extern void DrawRegionRotatedAt(int x, int y);
         [Native("draw_region_rotozoomed_at")] public static extern void DrawRegionRotozoomedAt(int x, int y);
+        /// A layer of tiles, only what the screen shows: each cell of the map (columns wide) is a
+        /// region of the selected texture, or negative for nothing. The map's point (cameraX,
+        /// cameraY) comes to the screen's top left corner. Much faster than a loop of DrawRegionAt.
+        [Native("cs_video_tiles")] public static extern void DrawTiles(int[] map, int columns, int cameraX, int cameraY, int tileWidth, int tileHeight);
         /// Text in the BIOS font at a pixel position (10x20 cells).
         [Native("cs_video_print"), Borrow] public static extern void Print(int x, int y, string text);
         /// A filled rectangle in a color.
@@ -122,7 +129,11 @@ namespace Vircon32
         [Native("cs_synth_playing")] public static extern bool IsPlaying(Tone cue);
         [Native("cs_synth_music_playing")] public static extern bool IsMusicPlaying();
         [Native("cs_synth_note")] public static extern void Note(int voice, Tone instrument, int note, int frames, int volume);
+        /// Master volume, 0 (silent) to 15 (full, the start); VolumeMusic is the music voices' own
+        /// level and VolumeSfx the effects'.
         [Native("cs_synth_volume")] public static extern void Volume(int level);
+        [Native("cs_synth_volume_music")] public static extern void VolumeMusic(int level);
+        [Native("cs_synth_volume_sfx")] public static extern void VolumeSfx(int level);
     }
 
     /// What is in the memory card slot.

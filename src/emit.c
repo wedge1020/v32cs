@@ -7,6 +7,7 @@
 
 static Buf o_boxt;
 Buf o_types, o_structs, o_protos, o_desc, o_data, o_funcs;
+static Buf o_iters;                     /* the iterators' objects, after the structs */
 static Buf o_roots;                     /* --alloc=gc: the static fields, where the collector starts */
 static int g_uses_card;
 int g_lambda_count;
@@ -47,6 +48,20 @@ void emit_line(Fn *f, int line)
 char *new_tmp(Fn *f)
 {
     return xprintf("t%d", f->ntmp++);
+}
+
+/* a temporary that lasts for the statements of a loop: in an iterator it has to keep its value
+ * from one step to the next, as the locals do */
+char *loop_tmp(Fn *f, const char *ct, const char *init)
+{
+    char *t = new_tmp(f);
+    if (f->frame) {
+        buf_printf(f->frame, "    %s %s;\n", ct, t);
+        t = xprintf("fr->%s", t);
+        emitf(f, "%s = %s;\n", t, init);
+    } else
+        emitf(f, "%s %s = %s;\n", ct, t, init);
+    return t;
 }
 
 int new_label(Fn *f)
@@ -176,24 +191,57 @@ add:
                 l->cname = xprintf("(*%s)", l->cell);
                 break;
             }
+    if (f->frame) {
+        if (l->captured) {
+            buf_printf(f->frame, "    %s *%s;\n", ctype(t), l->cell);
+            l->cell = xprintf("fr->%s", l->cell);
+            l->cname = xprintf("(*%s)", l->cell);
+        } else {
+            buf_printf(f->frame, "    %s %s;\n", ctype(t), c);
+            l->cname = xprintf("fr->%s", c);
+        }
+    }
     vec_push(&f->sc->locals, l);
     return l;
+}
+
+/* the allocator for a block that holds one of these: the collector need not read it when
+ * there is no reference in it */
+static const char *alloc_fn(Type *t)
+{
+    return type_holds_refs(t) ? "cs_alloc" : "cs_alloc_plain";
+}
+
+static int class_holds_refs(Decl *d)
+{
+    int i;
+    for (i = 0; i < d->fields.n; i++)
+        if (type_holds_refs(((Member *)d->fields.v[i])->ty))
+            return 1;
+    return 0;
 }
 
 /* a local's declaration with its first value */
 char *decl_local(Local *l, const char *ct, const char *init)
 {
+    if (((Fn *)l->owner_fn)->frame) {
+        if (!l->captured)
+            return xprintf("%s = %s;\n", l->cname, init);
+        return xprintf("%s = (%s *)%s(sizeof(%s)); *%s = %s;\n", l->cell, ct, alloc_fn(l->ty), ct, l->cell, init);
+    }
     if (!l->captured)
         return xprintf("%s %s = %s;\n", ct, l->cname, init);
-    return xprintf("%s *%s = (%s *)cs_alloc(sizeof(%s)); *%s = %s;\n", ct, l->cell, ct, ct, l->cell, init);
+    return xprintf("%s *%s = (%s *)%s(sizeof(%s)); *%s = %s;\n", ct, l->cell, ct, alloc_fn(l->ty), ct, l->cell, init);
 }
 
 /* a local declared at the top of the function (pattern and out variables) */
 char *hoist_local(Local *l, const char *ct)
 {
+    if (((Fn *)l->owner_fn)->frame)
+        return l->captured ? xprintf("    %s = (%s *)%s(sizeof(%s));\n", l->cell, ct, alloc_fn(l->ty), ct) : "";
     if (!l->captured)
         return xprintf("    %s %s;\n", ct, l->cname);
-    return xprintf("    %s *%s = (%s *)cs_alloc(sizeof(%s));\n", ct, l->cell, ct, ct);
+    return xprintf("    %s *%s = (%s *)%s(sizeof(%s));\n", ct, l->cell, ct, alloc_fn(l->ty), ct);
 }
 
 /* ---- what lambdas capture ------------------------------------------------------------------- */
@@ -1221,8 +1269,29 @@ static void goto_case(Fn *f, Node *n)
     error_at(n->line, "the switch has no such case");
 }
 
+/* a List<T>'s storage and count, which foreach reads directly (an enumerator costs two calls
+ * for each item) */
+static int list_fields(Type *t, Member **items, Member **size)
+{
+    int i;
+    Decl *d = t->d;
+    *items = *size = NULL;
+    if (t->k != TY_CLASS || !d || !d->generic || !d->lib || strcmp(d->generic->name, "List"))
+        return 0;
+    decl_header(d);
+    for (i = 0; i < d->fields.n; i++) {
+        Member *m = d->fields.v[i];
+        if (!strcmp(m->name, "_items"))
+            *items = m;
+        else if (!strcmp(m->name, "_size"))
+            *size = m;
+    }
+    return *items && *size;
+}
+
 static void foreach_stmt(Fn *f, Node *n)
 {
+    Member *li, *ls;
     X coll = ex(f, n->a, NULL);
     Type *ct = coll.t, *et;
     Scope sc;
@@ -1235,15 +1304,41 @@ static void foreach_stmt(Fn *f, Node *n)
     push_scope(f, &sc);
     emitf(f, "{\n");
     f->ind++;
-    if (ct->k == TY_ARRAY || is_string(ct)) {
-        char *a = new_tmp(f), *i = new_tmp(f);
+    if (list_fields(ct, &li, &ls) && !f->infer) {
+        char *a, *i;
+        Type *vt;
+        Scope inner;
+        Local *l;
+        X ex_;
+        et = li->ty->elem;
+        vt = n->tref->is_var ? et : resolve_type(n->tref, &f->cx);
+        if (!vt)
+            vt = t_error;
+        need_type(ct);
+        need_decl(ct->d);
+        a = loop_tmp(f, ctype(ct), cv);
+        i = loop_tmp(f, "int", "0");
+        emitf(f, "for (; %s < ((%s)cs_nn(%s))->%s; %s++) {\n", i, ctype(ct), a, ls->cname, i);
+        f->ind++;
+        ex_ = (X){XV, et, xprintf("((%s *)(%s->%s + 1))[%s]", ctype(et), a, li->cname, i)};
+        push_scope(f, &inner);
+        l = add_local(f, n->name, vt, n->line);
+        emitf(f, "%s", decl_local(l, ctype(vt), cvt(f, &ex_, vt, n->line, 1)));
+        vec_push(&f->jumps, j);
+        stmt(f, n->b);
+        f->jumps.n--;
+        pop_scope(f);
+        f->ind--;
+        emitf(f, "}\n");
+    } else if (ct->k == TY_ARRAY || is_string(ct)) {
+        char *a, *i;
         Local *l;
         X ex_;
         int is_str = is_string(ct);
         et = is_str ? t_char : ct->elem;
-        emitf(f, "%s %s = %s;\n", is_str ? "cs_string *" : "cs_array *", a, cv);
-        emitf(f, "int %s;\n", i);
-        emitf(f, "for (%s = 0; %s < %s->%s; %s++) {\n", i, i, g_opts.null_checks ? xprintf("((__typeof__(%s))cs_nn(%s))", a, a) : a,
+        a = loop_tmp(f, is_str ? "cs_string *" : "cs_array *", cv);
+        i = loop_tmp(f, "int", "0");
+        emitf(f, "for (; %s < %s->%s; %s++) {\n", i, g_opts.null_checks ? xprintf("((__typeof__(%s))cs_nn(%s))", a, a) : a,
               is_str ? "len" : "length", i);
         f->ind++;
         {
@@ -1270,7 +1365,7 @@ static void foreach_stmt(Fn *f, Node *n)
         X gx, mx, curx;
         char *ename = xprintf("$e%d", f->ntmp++);
         Local *cl = add_local(f, xprintf("$c%d", f->ntmp++), ct, n->line);
-        emitf(f, "%s %s = %s;\n", ctype(ct), cl->cname, cv);
+        emitf(f, "%s", decl_local(cl, ctype(ct), cv));
         getn = call_node(member_node(name_node(cl->name, n->line), "GetEnumerator", n->line), n->line);
         gx = ex(f, getn, NULL);
         if (gx.t == t_error) {
@@ -1460,6 +1555,10 @@ void stmt(Fn *f, Node *n)
             emitf(f, "%s;\n", n->kind == S_BREAK ? "break" : "continue");
         return;
     case S_RETURN:
+        if (f->frame) {
+            error_at(n->line, "a method with yield returns its values with yield return, and ends with yield break");
+            return;
+        }
         if (n->a && f->infer) {
             X x = ex(f, n->a, NULL);
             if (!f->infer_ret && x.t && x.k != XLAM && x.k != XM && x.k != XT && x.k != XN && x.t->k != TY_NULL)
@@ -1492,6 +1591,24 @@ void stmt(Fn *f, Node *n)
             unwind(f, 0);
             emitf(f, "return;\n");
         }
+        return;
+    case S_YIELD:
+        if (!f->frame) {
+            error_at(n->line, "yield is only for a method that returns IEnumerator<T> or IEnumerable<T>, not for a "
+                              "lambda or a property");
+            return;
+        }
+        if (in_try(f)) {
+            error_at(n->line, "yield inside try or using is not supported: leave the try block first");
+            return;
+        }
+        if (n->a) {
+            emitf(f, "fr->cs_it.%s = %s;\n", f->it_current, exv(f, n->a, f->yield_t));
+            emitf(f, "fr->cs_it.%s = %d;\n", f->it_state, ++f->nyield);
+            emitf(f, "return 1;\n");
+            emitf(f, "cs_y%d:;\n", f->nyield);
+        } else
+            emitf(f, "return 0;\n");
         return;
     case S_THROW:
         if (!n->a) {
@@ -1630,6 +1747,126 @@ static void emit_body(Fn *f, Member *m)
     block_stmts(f, b);
 }
 
+/* ---- iterators: methods with yield --------------------------------------------------------
+ * The method becomes two functions. The one under its name makes an object, the iterator: the
+ * library's Iterator<T> followed by the method's parameters and locals. The other, NAME_step,
+ * is the body: it starts with a jump to the yield where it stopped last time. */
+static int has_yield(Node *n)
+{
+    int i, j;
+    if (!n || n->kind == E_LAMBDA)
+        return 0;
+    if (n->kind == S_YIELD)
+        return 1;
+    if (n->kind == S_SWITCH)
+        for (i = 0; i < n->list2.n; i++) {
+            Case *c = n->list2.v[i];
+            for (j = 0; j < c->stmts.n; j++)
+                if (has_yield(c->stmts.v[j]))
+                    return 1;
+        }
+    if (n->kind == S_TRY)
+        for (i = 0; i < n->list2.n; i++)
+            if (has_yield(((Catch *)n->list2.v[i])->body))
+                return 1;
+    if (n->kind < S_BLOCK)
+        return 0;
+    if (has_yield(n->a) || has_yield(n->b) || has_yield(n->c) || has_yield(n->d))
+        return 1;
+    for (i = 0; i < n->list.n; i++)
+        if (has_yield(n->list.v[i]))
+            return 1;
+    return 0;
+}
+
+static Member *field_named(Decl *d, const char *name)
+{
+    int i;
+    for (i = 0; i < d->fields.n; i++)
+        if (!strcmp(((Member *)d->fields.v[i])->name, name))
+            return d->fields.v[i];
+    fatal("the library's %s has no %s", d->name, name);
+}
+
+static void emit_iterator(Member *m)
+{
+    Fn fn;
+    Scope sc;
+    Buf body = {0}, frame = {0}, in = {0}, sets = {0};
+    Type *rt = m->ty, *it;
+    Decl *d = m->owner, *id;
+    char *sname = xprintf("struct %s_iter", m->cname);
+    int i, first = 1, has_self;
+    if (rt->k != TY_IFACE || !rt->d->lib || !rt->d->generic ||
+        (strcmp(rt->d->generic->name, "IEnumerator") && strcmp(rt->d->generic->name, "IEnumerable"))) {
+        error_at(m->line, "a method with yield returns IEnumerator<T> or IEnumerable<T>, not %s", type_name(rt));
+        return;
+    }
+    it = lookup_in_ns("System.Collections.Generic", "Iterator", &rt->d->targs, m->line);
+    if (!it || it == t_error)
+        return;
+    id = it->d;
+    decl_header(id);
+    sema_finish_layout(id);
+    need_desc(id);
+    fn_init(&fn, m, &body, &sc);
+    has_self = !fn.is_static;
+    if (fn.struct_self) {
+        error_at(m->line, "a struct's method cannot use yield: make it static, or the struct a class");
+        return;
+    }
+    fn.frame = &frame;
+    fn.yield_t = rt->d->targs.v[0];
+    fn.it_state = field_named(id, "_state")->cname;
+    fn.it_current = field_named(id, "_current")->cname;
+    if (has_self) {
+        buf_printf(&frame, "    %s self;\n", ctype(d->type));
+        buf_printf(&in, "%s self", ctype(d->type));
+        buf_puts(&sets, "    fr->self = self;\n");
+        first = 0;
+    }
+    for (i = 0; i < m->params.n; i++) {
+        Param *p = m->params.v[i];
+        Local *l;
+        if (p->mod == KW_ref || p->mod == KW_out) {
+            error_at(p->line, "a method with yield cannot have ref or out parameters");
+            return;
+        }
+        need_type(p->ty);
+        l = add_local(&fn, p->name ? p->name : xprintf("$p%d", i), p->ty, p->line);
+        l->is_param = 1;
+        l->assigned = 1;
+        buf_printf(&in, "%s%s a%d", first ? "" : ", ", ctype(p->ty), i);
+        buf_printf(&sets, "    %s", decl_local(l, ctype(p->ty), xprintf("a%d", i)));
+        first = 0;
+    }
+    buf_printf(&o_protos, "static %s %s(%s);\n", ctype(rt), m->cname, first ? "void" : in.s);
+    block_stmts(&fn, m->body);
+    buf_printf(&o_iters, "%s {\n    struct %s cs_it;\n%s};\n", sname, id->cname, frame.s ? frame.s : "");
+    buf_printf(&o_protos, "static int %s_step(%s *fr);\n", m->cname, sname);
+    buf_printf(&o_funcs, "static int %s_step(%s *fr)\n{\n", m->cname, sname);
+    if (has_self)
+        buf_printf(&o_funcs, "    %s self = fr->self;\n", ctype(d->type));
+    buf_printf(&o_funcs, "    int at = fr->cs_it.%s;\n    fr->cs_it.%s = -1;\n    switch (at) {\n", fn.it_state, fn.it_state);
+    for (i = 1; i <= fn.nyield; i++)
+        buf_printf(&o_funcs, "    case %d: goto cs_y%d;\n", i, i);
+    buf_puts(&o_funcs, "    }\n");
+    if (fn.hoist.s)
+        buf_puts(&o_funcs, fn.hoist.s);
+    if (has_self)
+        buf_puts(&o_funcs, "    (void)self;\n");
+    if (body.s)
+        buf_puts(&o_funcs, body.s);
+    buf_puts(&o_funcs, "    return 0;\n}\n\n");
+    buf_printf(&o_funcs, "static %s %s(%s)\n{\n    %s *fr = (%s *)cs_alloc(sizeof(%s));\n", ctype(rt), m->cname,
+               first ? "void" : in.s, sname, sname, sname);
+    buf_printf(&o_funcs, "    fr->cs_it.t = %s;\n    fr->cs_it.%s = (int)%s_step;\n    fr->cs_it.%s = sizeof(%s);\n",
+               desc_ref(id), field_named(id, "_step")->cname, m->cname, field_named(id, "_words")->cname, sname);
+    if (sets.s)
+        buf_puts(&o_funcs, sets.s);
+    buf_printf(&o_funcs, "    return (%s)fr;\n}\n\n", ctype(rt));
+}
+
 static void emit_method(Member *m)
 {
     Fn fn;
@@ -1639,6 +1876,10 @@ static void emit_method(Member *m)
     char *params, *rt;
     int has_self;
     member_sig(m);
+    if (m->kind == MK_METHOD && m->body && m->body->kind == S_BLOCK && has_yield(m->body)) {
+        emit_iterator(m);
+        return;
+    }
     fn_init(&fn, m, &body, &sc);
     has_self = !fn.is_static;
     rt = ctype(m->ty);
@@ -1681,9 +1922,10 @@ static void emit_method(Member *m)
                 need_desc(d);
                 buf_printf(&o_protos, "static %s *%s(%s);\n", d->cname, ctor_new_name(m), np.s ? np.s : "void");
                 buf_printf(&out,
-                           "static %s *%s(%s)\n{\n    %s *o = (%s *)cs_alloc(sizeof(%s));\n    o->t = %s;\n"
+                           "static %s *%s(%s)\n{\n    %s *o = (%s *)%s(sizeof(%s));\n    o->t = %s;\n"
                            "    %s(o%s);\n    return o;\n}\n\n",
-                           d->cname, ctor_new_name(m), np.s ? np.s : "void", d->cname, d->cname, d->cname, desc_ref(d),
+                           d->cname, ctor_new_name(m), np.s ? np.s : "void", d->cname, d->cname,
+                           class_holds_refs(d) ? "cs_alloc" : "cs_alloc_plain", d->cname, desc_ref(d),
                            m->cname, na.s ? na.s : "");
             } else if (d->kind == DK_STRUCT) {
                 buf_printf(&o_protos, "static %s %s(%s);\n", d->cname, ctor_new_name(m), np.s ? np.s : "void");
@@ -2086,7 +2328,7 @@ static void hints_out(FILE *out)
     if (g_title)
         fprintf(out, "#title %s\n", cstr_lit(g_title));
     if (g_romversion)
-        fprintf(out, "#version %s\n", cstr_lit(g_romversion));
+        fprintf(out, "#version %s\n", g_romversion);      /* bare, as v32cc reads it */
     for (i = 0; i < g_hints.n; i++) {
         Hint *h = g_hints.v[i];
         fprintf(out, "#%s CSH_%s %s\n", h->kind == 't' ? "texture" : h->kind == 's' ? "sound" : "tone", h->name,
@@ -2199,6 +2441,7 @@ void emit_program(Program *p, FILE *out)
     fprintf(out, "#include \"csrt.h\"\n\n");
     fprintf(out, "/* types */\n%s\n", o_types.s ? o_types.s : "");
     fprintf(out, "%s\n", o_structs.s ? o_structs.s : "");
+    fprintf(out, "%s\n", o_iters.s ? o_iters.s : "");
     if (o_boxt.s)
         fprintf(out, "%s\n", o_boxt.s);
     fprintf(out, "/* data */\n%s\n", o_data.s ? o_data.s : "");

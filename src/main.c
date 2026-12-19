@@ -257,6 +257,9 @@ static void usage(FILE *f)
           "  --cc=PATH          v32cc to run (default: $V32CC, beside v32cs, or PATH)\n"
           "  --as=PATH          v32as to run (default: $V32AS, beside v32cs, or PATH)\n"
           "  --cc-opt=OPT       pass OPT to v32cc (repeatable)\n"
+          "  -O1 -O2 -O3 -Os    with .asm or .vbin output: optimize the assembly with v32opt (-O is\n"
+          "                     -O2; -O0, the default, does not run it)\n"
+          "  --opt=PATH         v32opt to run (default: $V32OPT, beside v32cs, or PATH)\n"
           "  --rom-xml=FILE     with .asm or .vbin output: have v32cc write packrom's ROM\n"
           "                     definition (#title, #version, #texture and #sound files)\n"
           "                     to FILE, and write Make.sh and Make.bat beside the program\n"
@@ -345,7 +348,7 @@ static const char *const lib_files[] = {"System.cs", "Collections.cs", "Vircon32
 
 int main(int argc, char **argv)
 {
-    const char *out = NULL, *cc = NULL, *as = NULL, *romxml = NULL;
+    const char *out = NULL, *cc = NULL, *as = NULL, *romxml = NULL, *opt = NULL, *level = NULL;
     Vec ins = {0}, ccopts = {0}, passed = {0}, tex0 = {0}, snd0 = {0};
     int i, debug = 0, keep_c = 0, no_markers = 0;
     char *cfile, *rt;
@@ -408,6 +411,14 @@ int main(int argc, char **argv)
             g_opts.kbd_port = atoi(a + 11);
         else if (!strncmp(a, "--cc=", 5))
             cc = a + 5;
+        else if (!strcmp(a, "-O") || !strcmp(a, "-O2"))
+            level = "-O2";
+        else if (!strcmp(a, "-O0"))
+            level = NULL;
+        else if (!strcmp(a, "-O1") || !strcmp(a, "-O3") || !strcmp(a, "-Os"))
+            level = a;
+        else if (!strncmp(a, "--opt=", 6))
+            opt = a + 6;
         else if (!strncmp(a, "--as=", 5))
             as = a + 5;
         else if (!strncmp(a, "--rom-xml=", 10)) {
@@ -455,7 +466,8 @@ int main(int argc, char **argv)
             if (a == ins.v[k])
                 is_in = 1;
         if (is_in || !strncmp(a, "--rom-xml=", 10) || !strcmp(a, "--build-scripts") ||
-            !strcmp(a, "--no-build-scripts") || !strcmp(a, "--keep-c"))
+            !strcmp(a, "--no-build-scripts") || !strcmp(a, "--keep-c") ||
+            (a[0] == '-' && a[1] == 'O') || !strncmp(a, "--opt=", 6))   /* the scripts run v32opt themselves */
             continue;
         vec_push(&passed, (void *)a);
     }
@@ -537,6 +549,8 @@ int main(int argc, char **argv)
         args[n++] = rt;
         if (debug)
             args[n++] = "-g";
+        if (level)
+            args[n++] = "--emit-hints";
         if (romxml) {
             args[n++] = "--rom-xml";
             args[n++] = (char *)romxml;
@@ -553,6 +567,24 @@ int main(int argc, char **argv)
             remove(cfile);
         if (rc != 0)
             return rc;
+        if (level) {
+            /* (the ROM definition is named after v32cc's output, so that keeps the real name) */
+            char *plain = xprintf("%s.unopt.asm", replace_ext(asmfile, ""));
+            remove(plain);
+            if (rename(asmfile, plain) != 0)
+                fatal("cannot rename %s to %s", asmfile, plain);
+            n = 0;
+            args[n++] = find_tool(opt, "V32OPT", "v32opt");
+            args[n++] = (char *)level;
+            args[n++] = plain;
+            args[n++] = "-o";
+            args[n++] = asmfile;
+            args[n] = NULL;
+            rc = run(args);
+            remove(plain);
+            if (rc != 0)
+                return rc;
+        }
         if (romxml && scripts)
             write_build_scripts(ins.v[0], &ins, &passed, &tex0, &snd0, romxml, debug);
         if (!want_vbin)
