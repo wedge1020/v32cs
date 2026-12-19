@@ -412,11 +412,11 @@ int main(int argc, char **argv)
         else if (!strncmp(a, "--cc=", 5))
             cc = a + 5;
         else if (!strcmp(a, "-O") || !strcmp(a, "-O2"))
-            level = "-O2";
+            level = "-O2", g_opts.inline_checks = 1;
         else if (!strcmp(a, "-O0"))
-            level = NULL;
+            level = NULL, g_opts.inline_checks = 0;
         else if (!strcmp(a, "-O1") || !strcmp(a, "-O3") || !strcmp(a, "-Os"))
-            level = a;
+            level = a, g_opts.inline_checks = !strcmp(a, "-O3");
         else if (!strncmp(a, "--opt=", 6))
             opt = a + 6;
         else if (!strncmp(a, "--as=", 5))

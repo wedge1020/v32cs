@@ -2776,6 +2776,8 @@ static X index_x(Fn *f, Node *n)
         }
         if (t->rank == 1) {
             char *i = exv(f, n->list.v[0], t_int);
+            if (g_opts.bounds_check && g_opts.inline_checks)        /* cs_ck without the call (csrt.h) */
+                return xl(t->elem, xprintf("CS_AT(%s, %s, %s)", elem_ptr(t), ac, i));
             idx = g_opts.bounds_check ? xprintf("cs_ck(%s, %s)", null_checked(arr), i) : i;
         } else if (t->rank == 2) {
             char *i = exv(f, n->list.v[0], t_int), *j = exv(f, n->list.v[1], t_int);

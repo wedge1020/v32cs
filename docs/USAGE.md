@@ -29,6 +29,12 @@ v32cs hello.cs -o hello.vbin            # the same in one step
 like the others (`--opt`, `$V32OPT`). Build scripts make an optimized twin of the cartridge
 themselves, so these options are not passed on to them.
 
+`-O3` is the one to use for a game: *Embers of Qasira* needs 22% fewer cycles with it in its last
+battle (12% with `-O2`), and its program is no larger. `-O2` and `-O3` also check an array index in the code itself
+instead of calling the run time; `-O1` and `-Os` keep the call, which is smaller. Nothing has to
+be written in the C# source for any of this: the hints v32opt reads come from v32cc and from the
+run time.
+
 For a game with pictures and sounds, let v32cs write the ROM definition and the build scripts:
 
 ```sh

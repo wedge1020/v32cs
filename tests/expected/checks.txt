@@ -1,0 +1,11 @@
+1154
+500205
+IndexOutOfRangeException k=68 m=13 r=2
+IndexOutOfRangeException k=68 m=13 r=3
+null
+neg
+10 5 2
+5
+xyz
+Index was outside the bounds of the array.
+Press any key to continue

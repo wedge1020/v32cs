@@ -33,8 +33,8 @@ static const char *const cs_kind_names[] = {
     "System.NotSupportedException", "System.ArgumentNullException"
 };
 
-static void cs_panic(const char *what, cs_string *msg);
-static void cs_fail(int kind, const char *msg);
+CS_NORETURN static void cs_panic(const char *what, cs_string *msg);
+CS_NORETURN static void cs_fail(int kind, const char *msg);
 
 /* ---- frames --------------------------------------------------------------------- */
 
@@ -1186,6 +1186,11 @@ int cs_ck(cs_array *a, int i)
     if ((unsigned)i >= (unsigned)a->length)
         cs_fail(CS_K_INDEX, 0);
     return i;
+}
+
+void cs_ck_fail(cs_array *a)
+{
+    cs_fail(a ? CS_K_INDEX : CS_K_NULL, 0);
 }
 
 int cs_ck2(cs_array *a, int i, int j)

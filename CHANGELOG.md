@@ -13,6 +13,10 @@ New:
   step is a jump, so a step allocates nothing. `yield` in `try`, `using`, lambdas, properties and
   struct methods is reported.
 - `-O1`, `-O2`, `-O3`, `-Os` and `--opt`: the `.asm` or `.vbin` goes through v32opt.
+- With `-O2` and `-O3` an array index is checked in the code itself, and only a failing check calls
+  the run time; the functions that throw are marked `noreturn` and `cold` for v32opt. Together
+  with v32cc and v32opt `20261219-dev`, which can now keep variables in registers across such a
+  check, a checked array read costs 26 cycles instead of 41.
 - `out _` and `out var _`.
 - `Video.DrawTiles` (a tile layer in one call), `Video.DefineRegionMatrix`, `Synth.VolumeMusic`,
   `Synth.VolumeSfx`, `v32.GCIdle`, `v32.GCCount`.

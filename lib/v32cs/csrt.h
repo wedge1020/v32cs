@@ -119,15 +119,18 @@ extern const cs_type cs_array_type;
 void *cs_alloc(int words);
 void *cs_alloc_plain(int words);
 void *cs_tmp_alloc(int words);
-void cs_throw(cs_object *e);
-void cs_rethrow(cs_object *e);
+/* Never come back (they throw, or stop the program). v32cc tells v32opt so, which can then keep
+ * values in registers across everything that checks something: cs_ck, cs_nn, a division. */
+#define CS_NORETURN __attribute__((noreturn, cold))
+CS_NORETURN void cs_throw(cs_object *e);
+CS_NORETURN void cs_rethrow(cs_object *e);
 void *cs_nn(void *p);
-void cs_divzero(void);
-void cs_switch_fail(void);
+CS_NORETURN void cs_divzero(void);
+CS_NORETURN void cs_switch_fail(void);
 cs_delegate cs_dn(cs_delegate d);
-void cs_noreturn_value(void);
-void cs_abstract_called(void);
-void cs_fail_cast(cs_object *o, const char *to);
+CS_NORETURN void cs_noreturn_value(void);
+CS_NORETURN void cs_abstract_called(void);
+CS_NORETURN void cs_fail_cast(cs_object *o, const char *to);
 
 int cs_is(cs_object *o, const cs_type *t);
 cs_object *cs_as(cs_object *o, const cs_type *t);
@@ -141,6 +144,11 @@ cs_array *cs_newarr2_plain(int rows, int cols, int esize);
 cs_array *cs_newarr_rom(const void *from, int n, int esize, int cols, int plain);
 cs_array *cs_tmp_array(int n, int esize);
 int cs_ck(cs_array *a, int i);
+CS_NORETURN void cs_ck_fail(cs_array *a);
+/* -O2 and -O3: a[i], checked, without a call unless the check fails: v32opt can keep the values around it in
+ * registers.  (a length is never negative, so one unsigned comparison does) */
+#define CS_AT(cast, arr, idx) (*({ cs_array *a_ = (cs_array *)(arr); int i_ = (idx); \
+    if (!a_ || (unsigned)i_ >= (unsigned)a_->length) cs_ck_fail(a_); &(cast(a_ + 1))[i_]; }))
 int cs_ck2(cs_array *a, int i, int j);
 int cs_ck3(cs_array *a, int i, int j, int k);
 

@@ -94,6 +94,7 @@ run lambdas     "$here/lambdas.cs"         300
 run generics    "$here/generics.cs"        100
 run features    "$here/features.cs"        300
 run exceptions  "$here/exceptions.cs"      300 --exceptions
+run checks      "$here/checks.cs"          100 --alloc=gc --exceptions
 run iterators   "$here/iterators.cs"       2000 --alloc=gc --exceptions
 run data        "$here/data.cs"            3000 -Wno-alloc
 [ "${UPDATE:-0}" = 1 ] || cp "$here/expected/data.txt" "$here/expected/data_gc.txt" 2>/dev/null
@@ -110,7 +111,7 @@ run collections_gc "$here/collections.cs" 300 --alloc=gc -Wno-alloc
 # through v32opt, when it is there: the same screens
 if command -v "${V32OPT:=$(sibling v32opt)}" >/dev/null 2>&1; then
     export V32OPT
-    for t in "features" "collections" "exceptions --exceptions" "iterators --alloc=gc"; do
+    for t in "features" "collections" "exceptions --exceptions" "checks --exceptions" "iterators --alloc=gc"; do
         n=${t%% *}; o=; [ "$n" = "$t" ] || o=${t#* }
         for lv in -O2 -O3; do
             [ "${UPDATE:-0}" = 1 ] || cp "$here/expected/$n.txt" "$here/expected/opt$lv-$n.txt"

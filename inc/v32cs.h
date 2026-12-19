@@ -464,6 +464,7 @@ typedef struct {
     int alloc;                  /* ALLOC_* */
     int exceptions;
     int bounds_check;
+    int inline_checks;          /* -O2, -O3: the array check in the code itself, not a call of cs_ck */
     int null_checks;
     int line_markers;
     int heap_words;
