@@ -1,5 +1,7 @@
 # C# for Vircon32
 
+**English** | [Español](SUBSET.es.md) | [Français](SUBSET.fr.md) <!-- langlinks -->
+
 This is the C# that v32cs accepts: what works, what works differently on Vircon32, and what is
 left out. v32cs translates it to C for v32cc (`--hosted`), so the rules come from two places:
 the C# language, and a console where every value is one 32-bit word and there are 4 million

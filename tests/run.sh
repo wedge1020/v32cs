@@ -42,7 +42,7 @@ if [ -n "$missing" ]; then
         n=$(basename "$f" .cs)
         case " $errtests " in *" $n "*) continue ;; esac
         opt=
-        [ "$n" = exceptions ] && opt=--exceptions
+        case "$n" in exceptions|checks) opt=--exceptions ;; esac
         # shellcheck disable=SC2086
         if (cd "$(dirname "$f")" && "$cs" $opt "$f" -o "$out/$n.c") >"$out/$n.log" 2>&1; then pass=$((pass + 1))
         else fail=$((fail + 1)); echo "FAIL $n (translation)"; sed 's/^/    /' "$out/$n.log"; fi

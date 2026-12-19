@@ -1,0 +1,226 @@
+'\" -*- coding: UTF-8 -*-
+.TH V32CS 1 "19 de diciembre de 2026" "v32cs 20261219-dev" "Manual de v32cs"
+.SH NOMBRE
+v32cs \- un subconjunto de C# para la consola Vircon32, traducido a C para v32cc
+.SH SINOPSIS
+.B v32cs
+.RI [ opciones ]
+.IR archivo.cs ...
+.RB [ \-o
+.IR salida.c | salida.asm | salida.vbin ]
+.SH DESCRIPCIÓN
+.B v32cs
+lee un programa en C#, uno o más archivos
+.I .cs
+con un
+.B static void Main()
+en una clase, y escribe un único archivo C99 para
+.BR "v32cc \-\-hosted" .
+El C incluye el entorno de ejecución de v32cs
+.RI ( csrt.h " y " csrt.c ),
+y la biblioteca
+.RI ( System.cs ", " Collections.cs " y " Vircon32.cs )
+se lee junto con el programa, así que se compila con una sola llamada a v32cc.
+Con un nombre de salida
+.I .asm
+o
+.IR .vbin ,
+v32cs ejecuta v32cc (y v32as) por sí mismo.
+.PP
+Las clases con herencia simple, interfaces, structs, enums, propiedades, indexadores,
+operadores, genéricos, delegados, lambdas con capturas, eventos, expresiones y patrones
+switch, la interpolación de cadenas, los iteradores (yield), List, Dictionary, Queue, Stack y
+StringBuilder funcionan como en C#.
+LINQ, async, la reflexión, dynamic, los tipos de valor anulables y las tuplas se dejan fuera,
+y v32cs los nombra cuando los encuentra.
+.I docs/SUBSET.md
+describe el lenguaje por completo.
+.PP
+Como en v32c++, las partes costosas son interruptores: nada pasa por el recolector de basura y las
+excepciones están desactivadas salvo que las opciones de abajo las activen.
+.SH OPCIONES
+.TP
+.BI \-o " archivo"
+Archivo de salida. La extensión elige la etapa:
+.I .c
+(predeterminado: el nombre del primer archivo fuente con
+.IR .c ),
+.I .asm
+(ejecuta también v32cc) o
+.I .vbin
+(ejecuta también v32cc y v32as).
+.TP
+.B \-g
+Información de depuración: marcadores #line hacia los fuentes .cs (activados por defecto con salida
+.IR .c ),
+y
+.B \-g
+para v32cc y v32as, de modo que v32sim y v32prof informan
+.IR archivo.cs:línea .
+.TP
+.BR \-O1 ", " \-O2 ", " \-O3 ", " \-Os
+Con salida .asm o .vbin, optimiza el ensamblador con v32opt (\-O es \-O2; \-O0, el predeterminado,
+no lo ejecuta).
+.TP
+.BI \-\-opt= ruta
+El v32opt que se ejecuta; si no,
+.BR $V32OPT ,
+el que está junto a v32cs, o
+.BR PATH .
+.TP
+.B \-\-no\-line\-markers
+No escribe marcadores #line.
+.TP
+.B \-\-keep\-c
+Conserva el archivo C al construir
+.I .asm
+o
+.IR .vbin .
+.TP
+.BI \-\-cc= ruta ", \-\-as=" ruta
+El v32cc y el v32as que se ejecutan (predeterminado:
+.BR $V32CC " y " $V32AS ,
+los que están junto a v32cs, y luego
+.BR PATH ).
+.TP
+.BI \-\-cc\-opt= opc
+Pasa
+.I opc
+a v32cc (se puede repetir).
+.TP
+.BI \-\-rom\-xml= archivo
+Con salida
+.I .asm
+o
+.IR .vbin :
+hace que v32cc escriba la definición de ROM de packrom (a partir de #title, #version, #texture,
+#sound y #tone) en
+.IR archivo ,
+y escribe
+.I Make.sh
+y
+.I Make.bat
+junto al programa, que reconstruyen el cartucho completo.
+Nunca reemplazan un archivo que v32cs no haya escrito.
+.TP
+.B \-\-no\-build\-scripts
+Con
+.BR \-\-rom\-xml :
+no escribe Make.sh ni Make.bat.
+.TP
+.B \-\-alloc=malloc
+Los objetos, arrays y cadenas salen de malloc y viven hasta
+.B v32.Delete
+(el predeterminado).
+.TP
+.B \-\-alloc=arena
+Todo sale de un único bloque;
+.B v32.ArenaRelease(mark)
+libera todo lo que se asignó desde
+.BR v32.ArenaMark() .
+.TP
+.B \-\-alloc=gc
+Un recolector de marcado y barrido libera lo que nada referencia.
+.TP
+.BI \-\-heap\-words= n
+Palabras para la arena o el montón del recolector (predeterminado: toda la memoria libre salvo 131072
+palabras reservadas para la biblioteca de C).
+.TP
+.BI \-\-gc\-threshold= n
+Recolecta después de que se hayan asignado
+.I n
+palabras (predeterminado: una cuarta parte del montón).
+.TP
+.B \-\-exceptions
+try/catch funciona, con una pila de manejadores construida sobre setjmp.
+Sin esta opción, throw y las comprobaciones en tiempo de ejecución detienen el programa con el mensaje
+de la excepción, try/catch es un error, y finally y using siguen funcionando.
+.TP
+.B \-\-no\-bounds\-check
+Indexa los arrays sin comprobaciones: más rápido, inseguro.
+.TP
+.B \-\-null\-checks
+Comprueba null en cada acceso a un miembro (por defecto, solo en las llamadas que el hardware no
+detectaría).
+.TP
+.BI \-\-kbd\-port= n
+El puerto de mando de un teclado v32kbd para Console.ReadLine (predeterminado 1; 0: ninguno).
+.TP
+.BI \-D nombre
+Define
+.I nombre
+para #if.
+.BR V32CS " y " VIRCON32
+están siempre definidos, y
+.BR V32CS_MALLOC ", " V32CS_ARENA " o " V32CS_GC ,
+y
+.BR V32CS_EXCEPTIONS ,
+siguen a las opciones.
+.TP
+.B \-Werror
+Trata los avisos como errores.
+.TP
+.B \-w
+Sin avisos.
+.TP
+.B \-Wno\-alloc
+Sin avisos sobre asignaciones que se pierden con
+.BR \-\-alloc=malloc .
+.TP
+.B \-\-print\-runtime\-dir
+Imprime la carpeta del entorno de ejecución y de la biblioteca, y termina.
+.TP
+.B \-\-version
+Imprime la versión y termina.
+.SH LÍNEAS DE CARTUCHO
+Líneas al principio de un archivo fuente, como en v32cc y V32BASIC:
+.PP
+.EX
+#title "My game"
+#version "1.0"
+#saveid "my game"
+#texture Sheet "gfx/sheet.png"
+#sound Coin "sfx/coin.wav"
+#tone Music "music/game.tone"
+.EE
+.PP
+El nombre de una textura o de un sonido es un int, el número que le da packrom.
+Las canciones, efectos e instrumentos de un banco #tone son
+.IR Banco.nombre ,
+para
+.BR Synth.Play ", " Synth.Sfx " y " Synth.Note ;
+sus formas de onda se escriben junto al archivo .tone y se añaden como sonidos después de los del
+propio programa.
+#saveid da nombre a los datos del juego en la tarjeta de memoria.
+.SH ENTORNO
+.TP
+.BR V32CC ", " V32AS
+El v32cc y el v32as que se ejecutan.
+.TP
+.B V32CS_LIB
+La carpeta del entorno de ejecución y de la biblioteca, en lugar de la que se encuentra junto a v32cs.
+.SH ESTADO DE SALIDA
+0 cuando se escribió la salida, 1 cuando el programa tiene errores o falló un paso posterior,
+2 para una línea de órdenes incorrecta.
+.SH EJEMPLOS
+.EX
+v32cs hello.cs                         # hello.c
+v32cs hello.cs \-o hello.vbin           # also v32cc \-\-hosted and v32as
+v32cs game.cs \-o obj/game.vbin \-\-rom\-xml=obj/game.xml
+\&./Make.sh                              # the cartridge: bin/game.v32
+v32cs game.cs \-\-alloc=gc \-\-exceptions \-o game.vbin
+.EE
+.SH ARCHIVOS
+.TP
+.I include/v32cs/
+El entorno de ejecución y la biblioteca, junto a v32cs en una carpeta de v32tools, o en
+.I Vircon32/v32tools/include/v32cs
+después de
+.BR "make sysinstall" .
+.SH VÉASE TAMBIÉN
+.BR v32cc (1),
+.BR v32as (1),
+.BR v32sim (1),
+.BR V32BASIC (1);
+.IR docs/SUBSET.md ,
+.I docs/USAGE.md

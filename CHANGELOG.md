@@ -36,6 +36,19 @@ Fixed:
 - `c ? 0xFF0000FF : 0xFF00FF00` was a `uint` and could not be given to an `int`, though each of
   the two could.
 
+Docs:
+
+- Spanish and French: README.es.md, README.fr.md, docs/USAGE.es.md, docs/USAGE.fr.md,
+  docs/SUBSET.es.md, docs/SUBSET.fr.md and `v32cs(1)` in man/es/man1 and man/fr/man1.
+  `make install DEST_LANG=es|fr` installs them under the English names; CMake installs them beside
+  the English ones; `make dist` packs all three languages. `make version` stamps the translated
+  man pages (their dates in the language's form) and README Version lines. `tests/checki18n.py`
+  (`make i18ncheck`, also run by `make test` and `make check`, and a ctest) checks that the
+  translations keep the English pages' language line, headings, code blocks and links;
+  `make mancheck` lints the translated pages too.
+- `make test` without v32cc, v32as and v32sim translates tests/checks.cs with `--exceptions`, as the
+  full suite does (it failed for want of it).
+
 ## 2026-12-18 (version `20261218-dev`; the first round)
 
 A C# to C translator for v32cc, after the C# part of the feasibility study, laid out like

@@ -21,6 +21,8 @@
 #                      /usr/local/Vircon32/v32tools/include/v32cs/  csrt.h, csrt.c, System.cs, ... (the run time)
 #                      /usr/local/Vircon32/v32tools/docs/v32cs/     README.md, CHANGELOG.md, LICENSE, docs/USAGE.md, docs/SUBSET.md
 #                      /usr/local/share/man/man1/v32cs.1
+#                      the Spanish and French documents beside the English ones (README.es.md,
+#                      docs/USAGE.fr.md ...) and the pages in share/man/es/man1, share/man/fr/man1
 #       Windows      : <Program Files>/Vircon32/v32tools/v32cs.exe
 #                      <Program Files>/Vircon32/v32tools/include/v32cs/
 #                      <Program Files>/Vircon32/v32tools/docs/v32cs/  (documents, man/man1/v32cs.1)
@@ -31,7 +33,8 @@
 #   v32cs), so a moved tree keeps working; the configured folder is also
 #   compiled in (V32CS_LIBDIR) as the last place to look.
 #
-#   Tests: `version`, `translate` (a sample to C) and `mancheck` always; the
+#   Tests: `version`, `translate` (a sample to C) and `mancheck` (English,
+#   Spanish, French) always, `checki18n` when python3 is found; the
 #   full suite (tests/run.sh: every test and sample compiled, assembled and
 #   run in v32sim) only when v32cc, v32as, v32sim and python3 are found
 #   (PATH, or -DV32CC=... -DV32AS=... -DV32SIM=...; the environment
@@ -109,6 +112,21 @@ message(STATUS "Install prefix: ${CMAKE_INSTALL_PREFIX} (translator in ${V32CS_B
 install(TARGETS v32cs RUNTIME DESTINATION "${V32CS_BINDIR}")
 install(FILES lib/v32cs/csrt.h lib/v32cs/csrt.c lib/v32cs/System.cs lib/v32cs/Collections.cs lib/v32cs/Vircon32.cs DESTINATION "${V32CS_LIBDIR}")
 install(FILES man/man1/v32cs.1 DESTINATION "${V32CS_MANDIR}/man1")
+# the translations: the Spanish and French pages in the manual's per-language trees (es/man1,
+# fr/man1), the documents beside the English ones (make install picks one language with DEST_LANG)
+foreach(lang es fr)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/man/${lang}/man1/v32cs.1")
+        install(FILES man/${lang}/man1/v32cs.1 DESTINATION "${V32CS_MANDIR}/${lang}/man1")
+    endif()
+endforeach()
+file(GLOB V32CS_TR_README CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/README.es.md" "${CMAKE_CURRENT_SOURCE_DIR}/README.fr.md")
+file(GLOB V32CS_TR_DOCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/*.es.md" "${CMAKE_CURRENT_SOURCE_DIR}/docs/*.fr.md")
+if(V32CS_TR_README)
+    install(FILES ${V32CS_TR_README} DESTINATION "${V32CS_DOCDIR}")
+endif()
+if(V32CS_TR_DOCS)
+    install(FILES ${V32CS_TR_DOCS} DESTINATION "${V32CS_DOCDIR}/docs")
+endif()
 install(FILES README.md CHANGELOG.md LICENSE DESTINATION "${V32CS_DOCDIR}")
 install(FILES docs/USAGE.md docs/SUBSET.md DESTINATION "${V32CS_DOCDIR}/docs")
 
@@ -133,6 +151,13 @@ if(BUILD_TESTING)
         add_test(NAME mancheck COMMAND "${V32CS_SH}"
                  "${CMAKE_CURRENT_SOURCE_DIR}/tests/mancheck.sh"
                  "${CMAKE_CURRENT_SOURCE_DIR}/man/man1/v32cs.1")
+        foreach(lang es fr)
+            if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/man/${lang}/man1/v32cs.1")
+                add_test(NAME mancheck_${lang} COMMAND "${V32CS_SH}"
+                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/mancheck.sh"
+                         "${CMAKE_CURRENT_SOURCE_DIR}/man/${lang}/man1/v32cs.1")
+            endif()
+        endforeach()
     endif()
     # the full suite needs the Vircon32 toolchain: v32cc, v32as, v32sim (and python3)
     foreach(tool V32CC V32AS V32SIM)
@@ -150,6 +175,11 @@ if(BUILD_TESTING)
         endif()
     endforeach()
     find_program(V32CS_PYTHON NAMES python3)
+    if(V32CS_PYTHON)
+        # the Spanish and French pages keep pace with the English ones
+        add_test(NAME checki18n COMMAND "${V32CS_PYTHON}" -I
+                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/checki18n.py" "${CMAKE_CURRENT_SOURCE_DIR}")
+    endif()
     if(V32CS_SH AND V32CC AND V32AS AND V32SIM AND V32CS_PYTHON)
         add_test(NAME regression COMMAND "${V32CS_SH}"
                  "${CMAKE_CURRENT_SOURCE_DIR}/tests/run.sh" "$<TARGET_FILE:v32cs>")

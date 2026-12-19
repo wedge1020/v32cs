@@ -1,5 +1,7 @@
 # Using v32cs
 
+**English** | [Español](USAGE.es.md) | [Français](USAGE.fr.md) <!-- langlinks -->
+
 v32cs turns C# into C for v32cc. This page is about the command and the workflow: building a
 cartridge, a game's frame loop, managing memory, debugging, and calling C. The language itself is
 in [SUBSET.md](SUBSET.md).
