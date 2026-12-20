@@ -171,8 +171,10 @@ check catch
 # never over a script v32cs did not write; none with --no-build-scripts
 bs="$out/buildscripts"
 rm -rf "$bs"; mkdir -p "$bs/a/gfx" "$bs/a/sfx" "$bs/b"
-cp "$top/samples/catch.cs" "$bs/a/game.cs"; cp "$top/samples/gfx/sheet.png" "$bs/a/gfx/"
+awk '{ print } NR == 9 { print "#tone TestTones \"sfx/test.tone\"" }' "$top/samples/catch.cs" >"$bs/a/game.cs"
+cp "$top/samples/gfx/sheet.png" "$bs/a/gfx/"
 cp "$top/samples/sfx/"*.wav "$bs/a/sfx/"
+sed -e 's/wave=pulse25/wave=pulse75/' -e 's/wave=square //' "$here/tone/test.tone" >"$bs/a/sfx/test.tone"
 cp "$top/samples/hello.cs" "$bs/b/game.cs"
 {
     ( cd "$bs/a" && "$cs" game.cs --alloc=gc -o obj/game.vbin --rom-xml=obj/game.xml ) || echo "build a failed"

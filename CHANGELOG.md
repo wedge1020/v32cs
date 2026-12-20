@@ -4,6 +4,8 @@ Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --v
 
 ## Unreleased
 
+- The generated build scripts now convert every wavetable WAV written by `#tone` before running packrom, including
+  default and aliased wave names, so V32SYNTH games no longer fail with missing `.vsnd` files.
 - `Synth.VolumeVoice(voice, level)` exposes V32SYNTH's persistent per-voice gain, allowing individual instrument stems
   to be muted or unmuted without restarting a song. The hardware test checks that a muted voice keeps playing.
 - The translation-only test runner now passes `--exceptions` to every test that needs it, and the build-script test sorts

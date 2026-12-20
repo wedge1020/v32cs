@@ -2,10 +2,11 @@
  *
  * When v32cs writes a ROM definition (--rom-xml), it also writes two scripts that
  * rebuild the whole cartridge from the .cs files: translate and compile (v32cs), optimize
- * when v32opt is there (v32opt), assemble (v32as), convert each #texture and #sound
+ * when v32opt is there (v32opt), assemble (v32as), convert each #texture, #sound and #tone waveform
  * (png2vircon, wav2vircon, or MEDIAtoVIRCON), pack (packrom). They follow the layout of
  * the scripts v32cc writes: obj/ for the intermediate files, bin/ for the cartridges,
  * both beside the program, and they never replace a file v32cs did not write. */
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -116,16 +117,165 @@ static void xml_names(const char *xml, const char *tag, Vec *files, const char *
                                         : xprintf("%s.%s", base_name(strip_ext(files->v[i])), ext));
 }
 
+static const char *const wave_names[] = {
+    "sine", "triangle", "nestri", "saw", "square", "pulse25", "pulse12", "noise", "pnoise",
+    "epiano", "organ", "strings", "reed", "flute", "brass", "marimba", "choir"
+};
+
+static int wave_id(const char *name)
+{
+    int i;
+    if (!strcmp(name, "pulse75"))
+        name = "pulse25";
+    else if (!strcmp(name, "pulse50"))
+        name = "square";
+    for (i = 0; i < (int)(sizeof wave_names / sizeof wave_names[0]); i++)
+        if (!strcmp(name, wave_names[i]))
+            return i;
+    return -1;
+}
+
+static unsigned tone_wave_mask(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char line[4096];
+    unsigned mask = 0;
+    int block = 0;
+    if (!f)
+        fatal("cannot read tone file \"%s\" to write the build scripts", path);
+    while (fgets(line, sizeof line, f)) {
+        char *p = line, *q, *word;
+        int wave;
+        while (isspace((unsigned char)*p))
+            p++;
+        if (*p == '#')
+            continue;
+        for (q = p; *q; q++)
+            if (*q == ';' || (q[0] == '/' && q[1] == '/')) {
+                *q = 0;
+                break;
+            }
+        while (isspace((unsigned char)*p))
+            p++;
+        word = p;
+        while (*p && !isspace((unsigned char)*p))
+            p++;
+        if (*p)
+            *p++ = 0;
+        if (!*word)
+            continue;
+        if (!strcmp(word, "song") || !strcmp(word, "sfx")) {
+            block = 1;
+            continue;
+        }
+        if (!strcmp(word, "end")) {
+            block = 0;
+            continue;
+        }
+        if (block || (strcmp(word, "instrument") && strcmp(word, "inst")))
+            continue;
+        wave = wave_id("square");
+        while (*p) {
+            char *setting;
+            while (isspace((unsigned char)*p))
+                p++;
+            setting = p;
+            while (*p && !isspace((unsigned char)*p))
+                p++;
+            if (*p)
+                *p++ = 0;
+            if (!strncmp(setting, "wave=", 5))
+                wave = wave_id(setting + 5);
+        }
+        if (wave >= 0)
+            mask |= 1u << wave;
+    }
+    fclose(f);
+    return mask;
+}
+
+static char *beside(const char *path, const char *name)
+{
+    const char *a = strrchr(path, '/'), *b = strrchr(path, '\\'), *slash = a;
+    if (b && (!a || b > a))
+        slash = b;
+    return slash ? xprintf("%.*s%s", (int)(slash - path + 1), path, name) : xstrdup(name);
+}
+
+static int readable(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return 0;
+    fclose(f);
+    return 1;
+}
+
+static char *tone_path(Hint *h)
+{
+    char *path;
+    if (h->file[0] == '/' || h->file[0] == '\\' || (h->file[0] && h->file[1] == ':'))
+        return xstrdup(h->file);
+    path = beside(line_file(h->line), h->file);
+    if (readable(path))
+        return path;
+    if (h->path && readable(h->path)) {
+        free(path);
+        return xstrdup(h->path);
+    }
+    if (readable(h->file)) {
+        free(path);
+        return xstrdup(h->file);
+    }
+    fatal("cannot read tone file \"%s\" to write the build scripts", path);
+    return NULL;
+}
+
+static void push_sound(Vec *sounds, const char *path)
+{
+    int i;
+    for (i = 0; i < sounds->n; i++)
+        if (!strcmp(sounds->v[i], path))
+            return;
+    vec_push(sounds, xstrdup(path));
+}
+
+static Vec script_sounds(void)
+{
+    Vec sounds = {0};
+    int i, w;
+    for (i = 0; i < g_hints.n; i++) {
+        Hint *h = g_hints.v[i];
+        if (h->kind == 's') {
+            push_sound(&sounds, h->file);
+        } else if (h->kind == 'n') {
+            char *path = tone_path(h);
+            unsigned mask = tone_wave_mask(path);
+            free(path);
+            for (w = 0; w < (int)(sizeof wave_names / sizeof wave_names[0]); w++)
+                if (mask & (1u << w)) {
+                    char *name = xprintf("v32synth_%s.wav", wave_names[w]);
+                    char *wave = beside(h->file, name);
+                    push_sound(&sounds, wave);
+                    free(name);
+                    free(wave);
+                }
+        }
+    }
+    return sounds;
+}
+
 void write_build_scripts(const char *bas, Vec *sources, Vec *opts, Vec *textures, Vec *sounds, const char *romxml, int debug)
 {
     const char *slash = strrchr(bas, '/');
     char *dir = slash ? xprintf("%.*s", (int)(slash - bas), bas) : xstrdup(".");
     const char *src = base_name(bas);
     char *name = strip_ext(src);
-    Vec tex = {0}, snd = {0};
+    Vec tex = {0}, snd = {0}, expanded = script_sounds();
     Buf srcs = {0};
     int sh, i, k;
 
+    sounds = &expanded;
     xml_names(romxml, "texture", textures, "vtex", &tex);
     xml_names(romxml, "sound", sounds, "vsnd", &snd);
 

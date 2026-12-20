@@ -3,11 +3,17 @@ Make.bat Make.sh game.cs gfx obj sfx
 "$TEXCONV" gfx/sheet.png -o obj/sheet.vtex || abort_build
 "$SNDCONV" sfx/coin.wav -o obj/coin.vsnd || abort_build
 "$SNDCONV" sfx/jump.wav -o obj/jump.vsnd || abort_build
+"$SNDCONV" sfx/v32synth_nestri.wav -o obj/v32synth_nestri.vsnd || abort_build
+"$SNDCONV" sfx/v32synth_square.wav -o obj/v32synth_square.vsnd || abort_build
+"$SNDCONV" sfx/v32synth_pulse25.wav -o obj/v32synth_pulse25.vsnd || abort_build
 "$PACKROM" obj/game.xml -o bin/game.v32 || abort_build
 "%V32CS%" --alloc=gc game.cs -o obj\game.asm --rom-xml=obj\game.xml --no-build-scripts || goto :failed
 "%TEXCONV%" gfx\sheet.png -o obj\sheet.vtex || goto :failed
 "%SNDCONV%" sfx\coin.wav -o obj\coin.vsnd || goto :failed
 "%SNDCONV%" sfx\jump.wav -o obj\jump.vsnd || goto :failed
+"%SNDCONV%" sfx\v32synth_nestri.wav -o obj\v32synth_nestri.vsnd || goto :failed
+"%SNDCONV%" sfx\v32synth_square.wav -o obj\v32synth_square.vsnd || goto :failed
+"%SNDCONV%" sfx\v32synth_pulse25.wav -o obj\v32synth_pulse25.vsnd || goto :failed
 "%PACKROM%" obj\game.xml -o bin\game.v32 || goto :failed
 Make.sh is executable
 v32cs: warning: ./Make.sh was not written by v32cs: not replacing it (--no-build-scripts: write none)
