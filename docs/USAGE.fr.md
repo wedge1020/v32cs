@@ -32,12 +32,11 @@ v32cs hello.cs -o hello.vbin            # the same in one step
 trouvé comme les autres (`--opt`, `$V32OPT`). Les scripts de compilation produisent eux-mêmes un jumeau
 optimisé de la cartouche, si bien que ces options ne leur sont pas transmises.
 
-`-O3` est celle à utiliser pour un jeu : *Embers of Qasira* demande 22 % de cycles en moins avec elle
-dans sa dernière bataille (12 % avec `-O2`), et son programme n'est pas plus gros. `-O2` et `-O3`
-vérifient aussi l'indice d'un tableau dans le code lui-même au lieu d'appeler l'environnement
-d'exécution ; `-O1` et `-Os` gardent l'appel, qui est plus petit. Rien n'est à écrire dans le source C#
-pour tout cela : les indications (*hints*) que lit v32opt viennent de v32cc et de l'environnement
-d'exécution.
+`-O3` est l'option à utiliser pour un jeu : *Embers of Qasira* demande 22 % de cycles en moins avec elle dans
+son dernier combat (12 % avec `-O2`), et son programme n'est pas plus gros. `-O2` et `-O3` vérifient aussi
+l'indice d'un tableau dans le code même au lieu d'appeler la bibliothèque ; `-O1` et `-Os` gardent l'appel,
+plus petit. Rien n'est à écrire dans le source C# pour cela : les indications que lit v32opt viennent de
+v32cc et de la bibliothèque.
 
 Pour un jeu avec des images et des sons, laissez v32cs écrire la définition de la ROM et les scripts de
 compilation :

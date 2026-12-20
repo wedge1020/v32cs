@@ -3,10 +3,7 @@
 # A small lint for man(7) pages (there is no groff requirement): the page has a .TH line near
 # the top whose name and section match the file name, the sections NAME (first), SYNOPSIS
 # (sections 1-3), DESCRIPTION and SEE ALSO, balanced .nf/.fi, .EX/.EE and .RS/.RE, no line
-# starting with an apostrophe, and nothing but ASCII. A translated page (man/es/man1, man/fr/man1)
-# opens with the line '\" -*- coding: UTF-8 -*-' and may use UTF-8; its sections carry the
-# language's names (NOMBRE, SINOPSIS, DESCRIPCIÓN, VÉASE TAMBIÉN; NOM, SYNOPSIS, DESCRIPTION,
-# VOIR AUSSI).
+# starting with an apostrophe, and nothing but ASCII.
 rc=0
 [ $# -gt 0 ] || { echo "usage: mancheck.sh FILE..." >&2; exit 2; }
 for f in "$@"; do
@@ -17,8 +14,7 @@ for f in "$@"; do
             sect = base; sub(/.*\./, "", sect)
             name = base; sub(/\.[^.]*$/, "", name)
         }
-        NR == 1 && /^'"'"'\\" -\*- coding: UTF-8 -\*-$/ { utf8 = 1; next }
-        /[\001-\010\013-\037\177]/ || (!utf8 && /[^\t -~]/) { bad(NR, "non-ASCII or control character") }
+        /[^\t -~]/ { bad(NR, "non-ASCII or control character") }
         /^'"'"'/ { bad(NR, "line starts with an apostrophe") }
         /^\.TH / {
             hasth = 1
@@ -30,10 +26,6 @@ for f in "$@"; do
         }
         /^\.SH / {
             t = $0; sub(/^\.SH +/, "", t); gsub(/"/, "", t); t = toupper(t)
-            if (t == "NOMBRE" || t == "NOM") t = "NAME"
-            if (t == "SINOPSIS") t = "SYNOPSIS"
-            if (t == "DESCRIPCI\303\223N") t = "DESCRIPTION"
-            if (t == "V\303\211ASE TAMBI\303\211N" || t == "VOIR AUSSI") t = "SEE ALSO"
             nsec++
             if (nsec == 1 && t != "NAME") bad(NR, "the first section must be NAME")
             seen[t] = 1

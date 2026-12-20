@@ -3465,9 +3465,39 @@ static X as_x(Fn *f, Node *n)
 }
 
 /* ---- the dispatch -------------------------------------------------------------------------- */
+/* C#'s rule for a member that has the name of its type (`public Trick Trick;`): in Trick.Fire the
+ * name is the type when what follows is one of the type's static members. NULL: an ordinary name. */
+static Type *color_color(Fn *f, Node *n)
+{
+    Node *a = n->a;
+    Fn *owner = NULL;
+    Decl *c;
+    if (!a || a->kind != E_NAME || a->targs.n || (n->flags & NF_CONDACC) || find_local(f, a->name, &owner))
+        return NULL;
+    for (c = f->d; c; c = c->outer) {
+        Vec ms = {0}, none = {0};
+        Member *m = find_member_in(c, a->name, &ms), *s;
+        Type *t;
+        if (!m && !ms.n)
+            continue;
+        if (!m || (m->kind != MK_FIELD && m->kind != MK_PROP))
+            return NULL;
+        t = lookup_type(a->name, &none, &f->cx, 1, a->line);
+        if (!t || t != m->ty || !t->d)
+            return NULL;
+        ms.n = 0;
+        s = find_member_in(t->d, n->name, &ms);
+        if (s)
+            return s->kind == MK_ENUMVAL || s->kind == MK_TYPE || (s->mods & (M_STATIC | M_CONST)) ? t : NULL;
+        return ms.n && (((Member *)ms.v[0])->mods & M_STATIC) ? t : NULL;
+    }
+    return NULL;
+}
+
 static X member_x(Fn *f, Node *n)
 {
-    X r = ex(f, n->a, NULL);
+    Type *named = color_color(f, n);
+    X r = named ? type_x(named, n->line) : ex(f, n->a, NULL);
     if (n->flags & NF_CONDACC) {
         /* a?.b */
         char *v, *tmp;

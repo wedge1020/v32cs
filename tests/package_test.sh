@@ -19,9 +19,7 @@ there() { if [ -f "$P/$1" ]; then ok; else bad "missing from the package: $1"; f
 for f in v32cs$X LICENSE include/v32cs/csrt.h include/v32cs/csrt.c \
          include/v32cs/System.cs include/v32cs/Collections.cs include/v32cs/Vircon32.cs \
          docs/v32cs/README.md docs/v32cs/CHANGELOG.md docs/v32cs/docs/USAGE.md docs/v32cs/docs/SUBSET.md \
-         docs/v32cs/man/man1/v32cs.1 \
-         docs/v32cs/README.es.md docs/v32cs/README.fr.md docs/v32cs/docs/USAGE.es.md docs/v32cs/docs/USAGE.fr.md docs/v32cs/docs/SUBSET.es.md docs/v32cs/docs/SUBSET.fr.md \
-         docs/v32cs/man/es/man1/v32cs.1 docs/v32cs/man/fr/man1/v32cs.1; do
+         docs/v32cs/man/man1/v32cs.1; do
     there "$f"
 done
 

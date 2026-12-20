@@ -17,6 +17,10 @@ New:
   the run time; the functions that throw are marked `noreturn` and `cold` for v32opt. Together
   with v32cc and v32opt `20261219-dev`, which can now keep variables in registers across such a
   check, a checked array read costs 26 cycles instead of 41.
+- A member may have the name of its type (`public Trick Trick;`): `Trick.Fire` is the enum's value there too, in
+  static code as well. It was "an instance member: a static method has no this".
+- The Spanish and French pages are linked from the English ones, installed, and checked by `make check`
+  (`tests/checki18n.py`).
 - `out _` and `out var _`.
 - `Video.DrawTiles` (a tile layer in one call), `Video.DefineRegionMatrix`, `Synth.VolumeMusic`,
   `Synth.VolumeSfx`, `v32.GCIdle`, `v32.GCCount`.
@@ -35,19 +39,6 @@ Fixed:
 - `#version "1.0"` reached the ROM definition as `""1.0""`, which is not valid XML.
 - `c ? 0xFF0000FF : 0xFF00FF00` was a `uint` and could not be given to an `int`, though each of
   the two could.
-
-Docs:
-
-- Spanish and French: README.es.md, README.fr.md, docs/USAGE.es.md, docs/USAGE.fr.md,
-  docs/SUBSET.es.md, docs/SUBSET.fr.md and `v32cs(1)` in man/es/man1 and man/fr/man1.
-  `make install DEST_LANG=es|fr` installs them under the English names; CMake installs them beside
-  the English ones; `make dist` packs all three languages. `make version` stamps the translated
-  man pages (their dates in the language's form) and README Version lines. `tests/checki18n.py`
-  (`make i18ncheck`, also run by `make test` and `make check`, and a ctest) checks that the
-  translations keep the English pages' language line, headings, code blocks and links;
-  `make mancheck` lints the translated pages too.
-- `make test` without v32cc, v32as and v32sim translates tests/checks.cs with `--exceptions`, as the
-  full suite does (it failed for want of it).
 
 ## 2026-12-18 (version `20261218-dev`; the first round)
 

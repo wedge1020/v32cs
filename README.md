@@ -66,11 +66,6 @@ information, so v32sim and v32prof report `game.cs:LINE`. Cartridge lines (`#tit
   debugging, the memory card, music, the tests.
 - `man v32cs`: the options.
 
-This README, [docs/USAGE.md](docs/USAGE.md), [docs/SUBSET.md](docs/SUBSET.md) and the manual page are
-also in Spanish and French (`README.es.md`, `README.fr.md`, `docs/*.es.md`, `docs/*.fr.md`,
-`man/es/man1`, `man/fr/man1`); `make test` checks that the translations keep the English pages'
-headings and code blocks. CHANGELOG.md is English only.
-
 ## Costs that are opt-in or opt-out
 
 - **Memory**: `--alloc=malloc` (default) frees on `v32.Delete` (which calls `Dispose()`, so a
@@ -102,9 +97,7 @@ make dist                 # v32cs-VERSION-OS-ARCH.zip, laid out for the v32tools
 `make sysinstall` puts `v32cs` in `/usr/local/bin`, the run time and the library in
 `/usr/local/Vircon32/v32tools/include/v32cs`, the docs in `/usr/local/Vircon32/v32tools/docs/v32cs`
 and the manual page in `/usr/local/share/man` (`SYSPREFIX=` names another prefix; `DESTDIR=`
-stages it). `DEST_LANG=es` or `DEST_LANG=fr` (default `en`) installs the documents and the manual
-page in Spanish or French, under the usual names: `sudo make sysinstall DEST_LANG=es`. CMake installs
-the translated pages beside the English ones (`man/es/man1`, `man/fr/man1`, `README.es.md` ...).
+stages it).
 
 CMake does the same:
 
@@ -142,9 +135,8 @@ samples/        hello.cs; catch.cs (+ gfx/, sfx/: sprites, sounds, the best scor
 tests/          run.sh, feature tests, expected screens, gfx/, sfx/, tone/,
                 mkcart.py (vbin + PNGs + WAVs -> cartridge; --blank-card for v32sim -M)
 tests/mancheck.sh, tests/package_test.sh   lint the manual page; test an unpacked release zip
-docs/           SUBSET.md (the language), USAGE.md (the workflow); *.es.md, *.fr.md: Spanish, French
-man/man1/       v32cs.1 (man/es/man1, man/fr/man1: Spanish, French)
-tests/checki18n.py   the translations keep pace with the English pages (make test, make check)
+docs/           SUBSET.md (the language), USAGE.md (the workflow)
+man/man1/       v32cs.1
 CMakeLists.txt, cmake/   the CMake build
 .github/        workflows: ci.yml (each push), release-builds.yml (zips for every system)
 ```

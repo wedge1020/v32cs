@@ -42,7 +42,7 @@ if [ -n "$missing" ]; then
         n=$(basename "$f" .cs)
         case " $errtests " in *" $n "*) continue ;; esac
         opt=
-        case "$n" in exceptions|checks) opt=--exceptions ;; esac
+        [ "$n" = exceptions ] && opt=--exceptions
         # shellcheck disable=SC2086
         if (cd "$(dirname "$f")" && "$cs" $opt "$f" -o "$out/$n.c") >"$out/$n.log" 2>&1; then pass=$((pass + 1))
         else fail=$((fail + 1)); echo "FAIL $n (translation)"; sed 's/^/    /' "$out/$n.log"; fi
@@ -91,6 +91,7 @@ run classes     "$here/classes.cs"         300
 run collections "$here/collections.cs"     300
 run strings     "$here/strings.cs"         300
 run lambdas     "$here/lambdas.cs"         300
+run names       "$here/names.cs"           60 --alloc=gc
 run generics    "$here/generics.cs"        100
 run features    "$here/features.cs"        300
 run exceptions  "$here/exceptions.cs"      300 --exceptions
