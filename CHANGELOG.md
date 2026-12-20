@@ -2,6 +2,13 @@
 
 Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --version`).
 
+## Unreleased
+
+- `Synth.VolumeVoice(voice, level)` exposes V32SYNTH's persistent per-voice gain, allowing individual instrument stems
+  to be muted or unmuted without restarting a song. The hardware test checks that a muted voice keeps playing.
+- The translation-only test runner now passes `--exceptions` to every test that needs it, and the build-script test sorts
+  directory entries in the C locale so it no longer depends on the host's collation.
+
 ## 2026-12-19 (version `20261219-dev`; what an RPG asked for)
 
 Found and added while writing Embers of Qasira, a game of about 3000 lines of C#.

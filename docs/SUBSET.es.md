@@ -121,7 +121,7 @@ el indexador, `Length`).
 | `Gamepad` | `Select(port)`, `IsConnected`, `IsHeld`, `IsPressed`, `IsReleased` (por `Button`), y los contadores en bruto `Left()`, `ButtonA()`, ... |
 | `Audio` | `PlaySound` (devuelve el canal), `PlaySoundInChannel`, `SelectChannel`, `SetChannelVolume`, `SetChannelSpeed`, `SetSoundLoop`, `StopChannel`, `IsPlaying`, `StopAll` |
 | `Time` | `EndFrame` (espera al siguiente fotograma: el corazón de un bucle de juego), `Wait(frames)`, `FrameCounter`, `Seed` |
-| `Synth` | música y efectos V32SYNTH de un archivo `#tone`: `Play`, `Sfx`, `Stop`, `IsPlaying`, `Note`, `Volume`, `VolumeMusic`, `VolumeSfx` |
+| `Synth` | música y efectos V32SYNTH de un archivo `#tone`: `Play`, `Sfx`, `Stop`, `IsPlaying`, `Note`, `Volume`, `VolumeMusic`, `VolumeSfx`, `VolumeVoice` |
 | `MemoryCard` | `State()` (`None`, `Ready`, `Blank`, `Foreign`), `Save(name, int[])`, `Load(name)`, `SaveText`, `LoadText`, `Exists`, `Delete`, `FreeWords` |
 
 Y `v32`, en el espacio de nombres global: `v32.Delete(obj)`, `v32.Free(obj)`, `v32.ArenaMark()`,

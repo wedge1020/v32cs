@@ -155,6 +155,9 @@ Synth.Sfx(Music.coin);
 Synth.Note(1, Music.lead, 60, 30, 12);  // voice 1..12, instrument, MIDI note (60 = middle C), frames, volume 0..15
 ```
 
+`Synth.VolumeVoice(voice, level)` changes one voice without stopping the song. Level 0 mutes it while its sequencer
+keeps running, and per-voice levels persist across song restarts.
+
 v32cs writes the bank's waveforms beside it as `v32synth_<wave>.wav` and adds them to the
 cartridge after the program's own `#sound` lines (with `--rom-xml`, the ROM definition and the
 build scripts include them).

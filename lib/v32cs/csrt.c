@@ -2882,6 +2882,7 @@ void cs_synth_note(int v, const int *i, int n, int f, int vol) { synth_note(v, i
 void cs_synth_volume(int l) { synth_volume(l); }
 void cs_synth_volume_music(int l) { synth_volume_music(l); }
 void cs_synth_volume_sfx(int l) { synth_volume_sfx(l); }
+void cs_synth_volume_voice(int v, int l) { synth_volume_voice(v, l); }
 #else
 static void cs_no_synth(void) { cs_panic("Synth needs a #tone file", 0); }
 void cs_synth_play(const int *c) { (void)c; cs_no_synth(); }
@@ -2894,6 +2895,7 @@ void cs_synth_note(int v, const int *i, int n, int f, int vol) { (void)v; (void)
 void cs_synth_volume(int l) { (void)l; cs_no_synth(); }
 void cs_synth_volume_music(int l) { (void)l; cs_no_synth(); }
 void cs_synth_volume_sfx(int l) { (void)l; cs_no_synth(); }
+void cs_synth_volume_voice(int v, int l) { (void)v; (void)l; cs_no_synth(); }
 #endif
 
 /* ---- start and end ------------------------------------------------------------------------- */

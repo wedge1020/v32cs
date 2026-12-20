@@ -134,6 +134,7 @@ namespace Vircon32
         [Native("cs_synth_volume")] public static extern void Volume(int level);
         [Native("cs_synth_volume_music")] public static extern void VolumeMusic(int level);
         [Native("cs_synth_volume_sfx")] public static extern void VolumeSfx(int level);
+        [Native("cs_synth_volume_voice")] public static extern void VolumeVoice(int voice, int level);
     }
 
     /// What is in the memory card slot.

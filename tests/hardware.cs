@@ -22,6 +22,10 @@ static class Program
         Synth.Play(Tune.tune);
         Time.Wait(10);
         Console.WriteLine("music " + Synth.IsMusicPlaying());
+        Synth.VolumeVoice(1, 0);
+        Time.EndFrame();
+        Console.WriteLine("muted " + Synth.IsMusicPlaying());
+        Synth.VolumeVoice(1, 15);
         Gamepad.Select(0);
         int frames = 0, pressed = 0;
         while (frames < 60) {

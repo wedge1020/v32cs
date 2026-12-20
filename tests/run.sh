@@ -42,7 +42,7 @@ if [ -n "$missing" ]; then
         n=$(basename "$f" .cs)
         case " $errtests " in *" $n "*) continue ;; esac
         opt=
-        [ "$n" = exceptions ] && opt=--exceptions
+        case "$n" in exceptions|checks|iterators) opt=--exceptions ;; esac
         # shellcheck disable=SC2086
         if (cd "$(dirname "$f")" && "$cs" $opt "$f" -o "$out/$n.c") >"$out/$n.log" 2>&1; then pass=$((pass + 1))
         else fail=$((fail + 1)); echo "FAIL $n (translation)"; sed 's/^/    /' "$out/$n.log"; fi
@@ -176,7 +176,7 @@ cp "$top/samples/sfx/"*.wav "$bs/a/sfx/"
 cp "$top/samples/hello.cs" "$bs/b/game.cs"
 {
     ( cd "$bs/a" && "$cs" game.cs --alloc=gc -o obj/game.vbin --rom-xml=obj/game.xml ) || echo "build a failed"
-    ls "$bs/a" | tr '\n' ' '; echo
+    LC_ALL=C ls "$bs/a" | tr '\n' ' '; echo
     grep -E '^"\$V32CS"|^"\$(TEXCONV|SNDCONV|PACKROM)"' "$bs/a/Make.sh"
     tr -d '\r' <"$bs/a/Make.bat" | grep -E '^"%V32CS%"|^"%(TEXCONV|SNDCONV|PACKROM)%"'
     [ -x "$bs/a/Make.sh" ] && echo "Make.sh is executable"
@@ -185,7 +185,7 @@ cp "$top/samples/hello.cs" "$bs/b/game.cs"
     cat "$bs/b/Make.sh"
     rm -f "$bs/b/Make.sh" "$bs/b/Make.bat"
     ( cd "$bs/b" && "$cs" game.cs -o obj/game.vbin --rom-xml=obj/game.xml --no-build-scripts ) || echo "build b failed"
-    ls "$bs/b" | tr '\n' ' '; echo
+    LC_ALL=C ls "$bs/b" | tr '\n' ' '; echo
 } >"$out/buildscripts.txt" 2>&1
 check buildscripts
 

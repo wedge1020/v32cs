@@ -161,6 +161,9 @@ Synth.Sfx(Music.coin);
 Synth.Note(1, Music.lead, 60, 30, 12);  // voice 1..12, instrument, MIDI note (60 = middle C), frames, volume 0..15
 ```
 
+`Synth.VolumeVoice(voice, level)` modifie une voix sans arrêter le morceau. Le niveau 0 la rend muette tandis que son
+séquenceur continue, et les niveaux par voix sont conservés lors des redémarrages du morceau.
+
 v32cs écrit les formes d'onde de la banque à côté d'elle sous le nom `v32synth_<wave>.wav` et les
 ajoute à la cartouche après les lignes `#sound` du programme lui-même (avec `--rom-xml`, la définition
 de la ROM et les scripts de compilation les incluent).

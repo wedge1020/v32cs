@@ -1,6 +1,7 @@
 tex 0 snd 0
 channel 0 playing True
 music True
+muted True
 RRR
 pressed A 2 connected True
 stopped False
