@@ -92,6 +92,7 @@ run collections "$here/collections.cs"     300
 run strings     "$here/strings.cs"         300
 run lambdas     "$here/lambdas.cs"         300
 run names       "$here/names.cs"           60 --alloc=gc
+run nested      "$here/nested.cs"          60 --alloc=gc
 run generics    "$here/generics.cs"        100
 run features    "$here/features.cs"        300
 run exceptions  "$here/exceptions.cs"      300 --exceptions

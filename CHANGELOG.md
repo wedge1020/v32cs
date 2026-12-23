@@ -2,7 +2,14 @@
 
 Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --version`).
 
-## Unreleased
+## 2026-12-23 (version `20261223-dev`)
+
+- `x is Type ? a : b` is a conditional. It was read as the nullable type `Type?` when a name, a string, a number, `(`
+  or most keywords came next, and gave a syntax error, or took `a` for a pattern's variable. `as` had the same trouble.
+  `Type?` is still a nullable type when no operand follows it.
+- A nested class sees the static members, constants, properties and methods of the classes round it, inherited ones
+  too, by their bare names. They were looked for in the nested class ("has no member named").
+- New test: `tests/nested.cs`.
 
 - The generated build scripts now convert every wavetable WAV written by `#tone` before running packrom, including
   default and aliased wave names, so V32SYNTH games no longer fail with missing `.vsnd` files.

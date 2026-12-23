@@ -14,7 +14,7 @@ ramasse-miettes à moins de compiler avec `--alloc=gc` (ou d'utiliser une arène
 les exceptions sont désactivées à moins de compiler avec `--exceptions`. Par défaut, les objets vivent
 jusqu'à `v32.Delete`, et un `throw` arrête le programme avec son message.
 
-Version : `20261219-dev` (voir « État » plus bas).
+Version : `20261223-dev` (voir « État » plus bas).
 
 ```sh
 make                                     # bin/v32cs

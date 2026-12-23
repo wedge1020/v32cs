@@ -1636,8 +1636,14 @@ static X name_x(Fn *f, Node *n)
             }
             return type_x(m->nested->type, n->line);
         }
-        if (m->mods & (M_STATIC | M_CONST) || m->kind == MK_ENUMVAL)
-            return member_access(f, NULL, n->name, &n->targs, n->line, 1);
+        if (m->mods & (M_STATIC | M_CONST) || m->kind == MK_ENUMVAL) {
+            /* found in the class around this one: that is where to look it up */
+            X tx;
+            if (c == f->d)
+                return member_access(f, NULL, n->name, &n->targs, n->line, 1);
+            tx = type_x(c->type, n->line);
+            return member_access(f, &tx, n->name, &n->targs, n->line, 1);
+        }
         if (f->is_static || !need_self) {
             error_at(n->line, "%s is an instance member: %s", n->name,
                      f->is_static ? "a static method has no this" : "it needs an object");

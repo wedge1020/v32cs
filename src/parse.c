@@ -169,10 +169,31 @@ static int parse_targs(Vec *out, int quiet)
     }
 }
 
+/* set for the type after `is` or `as` (and not for the types inside it): there `T ? a : b` is a
+   conditional, and `T?` a nullable type only when no operand follows the question mark */
+static int after_is;
+
+static int operand_at(Token *t)
+{
+    switch (t->kind) {
+    case TK_ID: case TK_INT: case TK_FLOAT: case TK_STR: case TK_ISTR: case TK_CHAR:
+        return 1;
+    case TK_KW:
+        return t->kw == KW_this || t->kw == KW_base || t->kw == KW_new || t->kw == KW_typeof ||
+               t->kw == KW_default || t->kw == KW_true || t->kw == KW_false || t->kw == KW_null || t->kw == KW_throw ||
+               t->kw == KW_checked || t->kw == KW_unchecked || t->kw == KW_sizeof || is_type_kw(t->kw);
+    case TK_OP:
+        return t->op == '(' || t->op == '!' || t->op == '~' || t->op == '-' || t->op == '+' ||
+               t->op == OP_INC || t->op == OP_DEC;
+    }
+    return 0;
+}
+
 static TypeRef *parse_type_q(int quiet)
 {
     TypeRef *t = new_tref(T->line);
-    int save = P->i;
+    int save = P->i, cond = after_is;
+    after_is = 0;
     if (T->kind == TK_KW && is_type_kw(T->kw)) {
         t->kw = T->kw;
         next();
@@ -216,7 +237,7 @@ static TypeRef *parse_type_q(int quiet)
             error_at(T->line, "expected a type, found %s", tok_desc(T));
         return NULL;
     }
-    if (at_op('?') && !t->is_var) {
+    if (at_op('?') && !t->is_var && !(cond && operand_at(peekk(1)))) {
         /* T? in a type position; a?b:c is not ours: the caller checks what follows */
         Token *n1 = peekk(1);
         if (!(n1->kind == TK_ID || n1->kind == TK_INT || n1->kind == TK_STR || is_op(n1, '(') ||
@@ -246,6 +267,13 @@ static TypeRef *parse_type(void)
 {
     TypeRef *t = parse_type_q(0);
     return t ? t : new_tref(T->line);
+}
+
+/* the type after `is` or `as` */
+static TypeRef *parse_type_after_is(void)
+{
+    after_is = 1;
+    return parse_type();
 }
 
 /* ---- expressions -------------------------------------------------------------------------- */
@@ -1082,7 +1110,7 @@ static Node *pattern_after_is1(Node *lhs, int line)
         n->b = unary();             /* a constant pattern */
         return n;
     }
-    n->tref = parse_type();
+    n->tref = parse_type_after_is();
     if (T->kind == TK_ID && !is_id(T, "when") && !is_id(T, "and") && !is_id(T, "or")) {
         n->name = T->text;
         next();
@@ -1115,7 +1143,7 @@ static Node *binary(int minlev)
         if (op == 1001) {
             n = new_node(E_AS, line);
             n->a = lhs;
-            n->tref = parse_type();
+            n->tref = parse_type_after_is();
             lhs = n;
             continue;
         }

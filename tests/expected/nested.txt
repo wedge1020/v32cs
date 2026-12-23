@@ -1,0 +1,12 @@
+42
+hook
+b25
+145
+8
+bird animal thing
+2
+-2
+4
+6
+2
+Press any key to continue
