@@ -278,7 +278,7 @@ static void usage(FILE *f)
           "  --no-bounds-check  index arrays without checks: faster, unsafe\n"
           "  --null-checks      check every member access for null (default: only calls\n"
           "                     the hardware would not catch)\n"
-          "  --kbd-port=N       gamepad port of the v32kbd keyboard (default 1; 0: none)\n"
+          "  --kbd-port=N       gamepad port of the v32kbd keyboard (default 2, the third gamepad; 0: none)\n"
           "\n"
           "Source:\n"
           "  -DNAME             define NAME for #if (V32CS and VIRCON32 always are, and\n"

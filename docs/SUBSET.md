@@ -238,5 +238,5 @@ v32cs reports each of these by name rather than misreading it.
   method's parameters.
 - The text console (`Console.Write`) is an 80x24 screen drawn over the frame; `Video` drawing
   and the console can be mixed, but a game usually draws with `Video.Print`.
-- `Console.ReadLine` reads a v32kbd keyboard on gamepad port 1 (`--kbd-port`), with gamepad 0 and
+- `Console.ReadLine` reads a v32kbd keyboard on gamepad port 2, the third gamepad (`--kbd-port`), with gamepad 0 and
   an on-screen keyboard as fallbacks.

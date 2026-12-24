@@ -10,6 +10,8 @@ Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --v
 - A nested class sees the static members, constants, properties and methods of the classes round it, inherited ones
   too, by their bare names. They were looked for in the nested class ("has no member named").
 - New test: `tests/nested.cs`.
+- `--kbd-port` defaults to 2, the third gamepad, where the other v32 tools and v32emu have the v32kbd keyboard (it was 1). A program that needs the
+  old place is built with `--kbd-port=1`.
 
 - The generated build scripts now convert every wavetable WAV written by `#tone` before running packrom, including
   default and aliased wave names, so V32SYNTH games no longer fail with missing `.vsnd` files.

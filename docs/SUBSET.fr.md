@@ -250,5 +250,5 @@ v32cs signale chacun d'eux par son nom au lieu de le mal interpréter.
 - La console texte (`Console.Write`) est un écran de 80x24 dessiné par-dessus la trame ; le dessin
   avec `Video` et la console peuvent être mélangés, mais un jeu dessine généralement avec
   `Video.Print`.
-- `Console.ReadLine` lit un clavier v32kbd sur le port de manette 1 (`--kbd-port`), avec la
+- `Console.ReadLine` lit un clavier v32kbd sur le port de manette 2, la troisième manette (`--kbd-port`), avec la
   manette 0 et un clavier à l'écran comme solutions de repli.

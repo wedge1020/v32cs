@@ -244,5 +244,5 @@ v32cs informa de cada uno de ellos por su nombre en lugar de interpretarlo mal.
   nombre, en el orden de los parámetros del método.
 - La consola de texto (`Console.Write`) es una pantalla de 80x24 dibujada sobre el fotograma; el
   dibujo con `Video` y la consola se pueden mezclar, pero un juego suele dibujar con `Video.Print`.
-- `Console.ReadLine` lee un teclado v32kbd en el puerto de mando 1 (`--kbd-port`), con el mando 0 y
+- `Console.ReadLine` lee un teclado v32kbd en el puerto de mando 2, el tercer mando (`--kbd-port`), con el mando 0 y
   un teclado en pantalla como alternativas.
