@@ -14,7 +14,7 @@ que compiles con `--alloc=gc` (o uses una arena, `--alloc=arena`), y las excepci
 salvo que compiles con `--exceptions`. Lo predeterminado son objetos que viven hasta `v32.Delete`, y un
 `throw` que detiene el programa con su mensaje.
 
-Versión: `20261223-dev` (consulta "Estado" más abajo).
+Versión: `20261224-dev` (consulta "Estado" más abajo).
 
 ```sh
 make                                     # bin/v32cs

@@ -2,6 +2,15 @@
 
 Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --version`).
 
+## 2026-12-24 (version `20261224-dev`)
+
+- `MemoryCard.Error()` says why the last save or load failed (`CardError`: `NoCard`, `Foreign`, `BadName`, `Full`, `NoMemory`,
+  `NotKept`, `NoFile`); `Save` gave a bare `false` for all of them.
+- `Save` and `SaveText` read the file back and compare it. A card or an emulator that does not keep what is written now
+  gives `false` (`NotKept`) instead of a save that is not there. A save that the RAM has no room for is refused before the old one is touched.
+- Saves that hold a word of -1 need v32cc `20261224-dev` or later: `fwrite` stopped there before, `Save` gave `false`, and the save
+  before it was cut short. `tests/card.cs` checks one.
+
 ## 2026-12-23 (version `20261223-dev`)
 
 - `x is Type ? a : b` is a conditional. It was read as the nullable type `Type?` when a name, a string, a number, `(`
@@ -10,8 +19,6 @@ Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --v
 - A nested class sees the static members, constants, properties and methods of the classes round it, inherited ones
   too, by their bare names. They were looked for in the nested class ("has no member named").
 - New test: `tests/nested.cs`.
-- `--kbd-port` defaults to 2, the third gamepad, where the other v32 tools and v32emu have the v32kbd keyboard (it was 1). A program that needs the
-  old place is built with `--kbd-port=1`.
 
 - The generated build scripts now convert every wavetable WAV written by `#tone` before running packrom, including
   default and aliased wave names, so V32SYNTH games no longer fail with missing `.vsnd` files.

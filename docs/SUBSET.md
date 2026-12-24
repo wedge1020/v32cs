@@ -119,7 +119,7 @@ the indexer, `Length`).
 | `Audio` | `PlaySound` (returns the channel), `PlaySoundInChannel`, `SelectChannel`, `SetChannelVolume`, `SetChannelSpeed`, `SetSoundLoop`, `StopChannel`, `IsPlaying`, `StopAll` |
 | `Time` | `EndFrame` (wait for the next frame: the heart of a game loop), `Wait(frames)`, `FrameCounter`, `Seed` |
 | `Synth` | V32SYNTH music and effects from a `#tone` file: `Play`, `Sfx`, `Stop`, `IsPlaying`, `Note`, `Volume`, `VolumeMusic`, `VolumeSfx`, `VolumeVoice` |
-| `MemoryCard` | `State()` (`None`, `Ready`, `Blank`, `Foreign`), `Save(name, int[])`, `Load(name)`, `SaveText`, `LoadText`, `Exists`, `Delete`, `FreeWords` |
+| `MemoryCard` | `State()` (`None`, `Ready`, `Blank`, `Foreign`), `Save(name, int[])`, `Load(name)`, `SaveText`, `LoadText`, `Exists`, `Delete`, `FreeWords`, `Error()` (`None`, `NoCard`, `Foreign`, `BadName`, `Full`, `NoMemory`, `NotKept`, `NoFile`) |
 
 And `v32`, in the global namespace: `v32.Delete(obj)`, `v32.Free(obj)`, `v32.ArenaMark()`,
 `v32.ArenaRelease(mark)`, `v32.GCCollect()`, `v32.GCIdle(words)`, `v32.GCCount()`, `v32.HeapUsed()`, `v32.Peek(address)`,
@@ -238,5 +238,5 @@ v32cs reports each of these by name rather than misreading it.
   method's parameters.
 - The text console (`Console.Write`) is an 80x24 screen drawn over the frame; `Video` drawing
   and the console can be mixed, but a game usually draws with `Video.Print`.
-- `Console.ReadLine` reads a v32kbd keyboard on gamepad port 2, the third gamepad (`--kbd-port`), with gamepad 0 and
+- `Console.ReadLine` reads a v32kbd keyboard on gamepad port 1 (`--kbd-port`), with gamepad 0 and
   an on-screen keyboard as fallbacks.

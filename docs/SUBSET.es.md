@@ -122,7 +122,7 @@ el indexador, `Length`).
 | `Audio` | `PlaySound` (devuelve el canal), `PlaySoundInChannel`, `SelectChannel`, `SetChannelVolume`, `SetChannelSpeed`, `SetSoundLoop`, `StopChannel`, `IsPlaying`, `StopAll` |
 | `Time` | `EndFrame` (espera al siguiente fotograma: el corazón de un bucle de juego), `Wait(frames)`, `FrameCounter`, `Seed` |
 | `Synth` | música y efectos V32SYNTH de un archivo `#tone`: `Play`, `Sfx`, `Stop`, `IsPlaying`, `Note`, `Volume`, `VolumeMusic`, `VolumeSfx`, `VolumeVoice` |
-| `MemoryCard` | `State()` (`None`, `Ready`, `Blank`, `Foreign`), `Save(name, int[])`, `Load(name)`, `SaveText`, `LoadText`, `Exists`, `Delete`, `FreeWords` |
+| `MemoryCard` | `State()` (`None`, `Ready`, `Blank`, `Foreign`), `Save(name, int[])`, `Load(name)`, `SaveText`, `LoadText`, `Exists`, `Delete`, `FreeWords`, `Error()` (`None`, `NoCard`, `Foreign`, `BadName`, `Full`, `NoMemory`, `NotKept`, `NoFile`) |
 
 Y `v32`, en el espacio de nombres global: `v32.Delete(obj)`, `v32.Free(obj)`, `v32.ArenaMark()`,
 `v32.ArenaRelease(mark)`, `v32.GCCollect()`, `v32.GCIdle(words)`, `v32.GCCount()`, `v32.HeapUsed()`, `v32.Peek(address)`,
@@ -244,5 +244,5 @@ v32cs informa de cada uno de ellos por su nombre en lugar de interpretarlo mal.
   nombre, en el orden de los parámetros del método.
 - La consola de texto (`Console.Write`) es una pantalla de 80x24 dibujada sobre el fotograma; el
   dibujo con `Video` y la consola se pueden mezclar, pero un juego suele dibujar con `Video.Print`.
-- `Console.ReadLine` lee un teclado v32kbd en el puerto de mando 2, el tercer mando (`--kbd-port`), con el mando 0 y
+- `Console.ReadLine` lee un teclado v32kbd en el puerto de mando 1 (`--kbd-port`), con el mando 0 y
   un teclado en pantalla como alternativas.

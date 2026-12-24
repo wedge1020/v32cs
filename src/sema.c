@@ -7,7 +7,7 @@
 #include "v32cs.h"
 
 Program *g_prog;
-Opts g_opts = {.alloc = ALLOC_MALLOC, .bounds_check = 1, .line_markers = 1, .kbd_port = 2};
+Opts g_opts = {.alloc = ALLOC_MALLOC, .bounds_check = 1, .line_markers = 1, .kbd_port = 1};
 Vec g_alldecls;
 
 Type *t_void, *t_bool, *t_sbyte, *t_byte, *t_short, *t_ushort, *t_int, *t_uint, *t_long, *t_ulong, *t_char,

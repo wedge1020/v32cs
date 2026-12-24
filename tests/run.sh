@@ -149,9 +149,9 @@ python3 -I "$here/mkcart.py" --blank-card "$out/card.memc"
 if build card "$here/card.cs"; then
     {
         for run in 1 2; do
-            "$V32SIM" -r -q --fast --max-frames=60 --console -M "$out/card.memc" "$out/card.v32" </dev/null
+            "$V32SIM" -r -q --fast --max-frames=3000 --console -M "$out/card.memc" "$out/card.v32" </dev/null
         done
-        "$V32SIM" -r -q --fast --max-frames=60 --console "$out/card.v32" </dev/null
+        "$V32SIM" -r -q --fast --max-frames=3000 --console "$out/card.v32" </dev/null
     } >"$out/card.txt" 2>&1
 fi
 check card
