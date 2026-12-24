@@ -2913,8 +2913,10 @@ void cs_synth_volume_voice(int v, int l) { (void)v; (void)l; cs_no_synth(); }
  * MemoryCard keeps files on the card with v32cc's <v32card.h>: up to 16 files, named with up to
  * 24 characters, on a card signed with CS_SAVEID (the program's #saveid, else its #title, else
  * its file name). A file holds a magic word, a kind (1 int[], 2 string), a length, then the
- * words. Nothing here panics: a missing card or file gives false or null. */
+ * words. Nothing here panics: a missing card or file gives false or null, and cs_card_error says
+ * why the last save or load failed. What was saved is read back and compared. */
 #ifdef CS_USE_CARD
+#include <errno.h>
 #include <sys/stat.h>
 #include <v32card.h>
 
@@ -2925,6 +2927,28 @@ void cs_synth_volume_voice(int v, int l) { (void)v; (void)l; cs_no_synth(); }
 
 static int cs_card_on;
 static char cs_card_fname[V32CARD_NAME_LEN + 1];
+
+/* CardError in Vircon32.cs */
+enum { CS_CARD_OK, CS_CARD_NOCARD, CS_CARD_FOREIGN, CS_CARD_BADNAME, CS_CARD_FULL, CS_CARD_NOMEMORY, CS_CARD_NOTKEPT,
+       CS_CARD_NOFILE };
+static int cs_card_err;
+
+int cs_card_error(void)
+{
+    return cs_card_err;
+}
+
+static int cs_card_fail(int why)
+{
+    cs_card_err = why;
+    return 0;
+}
+
+static int cs_card_why(void)
+{
+    return cs_card_fail(errno == ENODEV ? CS_CARD_NOCARD : errno == EACCES ? CS_CARD_FOREIGN :
+                        errno == ENOSPC ? CS_CARD_FULL : errno == ENOMEM ? CS_CARD_NOMEMORY : CS_CARD_NOTKEPT);
+}
 
 int cs_card_state(void)
 {
@@ -2976,16 +3000,30 @@ int cs_card_delete(cs_string *name)
     return remove(n) == 0;
 }
 
+static int *cs_card_read(cs_string *name, int kind, int *len);
+
 static int cs_card_write(cs_string *name, int kind, const int *w, int len, int bytewords)
 {
     const char *n = cs_card_name(name);
     FILE *f;
-    int head[3], ok, i;
-    if (!n || cs_card_state() == V32CARD_NONE || cs_card_state() == V32CARD_FOREIGN)
-        return 0;
+    int head[3], ok, i, state, *back;
+    if (!n)
+        return cs_card_fail(CS_CARD_BADNAME);
+    state = cs_card_state();
+    if (state == V32CARD_NONE)
+        return cs_card_fail(CS_CARD_NOCARD);
+    if (state == V32CARD_FOREIGN)
+        return cs_card_fail(CS_CARD_FOREIGN);
+    /* the C library builds the file in RAM and closing it writes it: when there is not enough, stop here, before
+     * half a file replaces the one on the card */
+    back = (int *)malloc(2 * len + 64);
+    if (!back)
+        return cs_card_fail(CS_CARD_NOMEMORY);
+    free(back);
+    errno = 0;
     f = fopen(n, "w");
-    if (!f)
-        return 0;
+    if (!f)                                     /* ENOSPC here: no RAM for the file's entry, the card was not asked yet */
+        return errno == ENOSPC ? cs_card_fail(CS_CARD_NOMEMORY) : cs_card_why();
     head[0] = CS_SAVE_MAGIC;
     head[1] = kind;
     head[2] = len;
@@ -2998,9 +3036,22 @@ static int cs_card_write(cs_string *name, int kind, const int *w, int len, int b
         }
     } else if (len)
         ok = ok && (int)fwrite(w, sizeof(int), len, f) == len;
+    if (!ok) {
+        fclose(f);
+        return cs_card_fail(CS_CARD_NOMEMORY);
+    }
     if (fclose(f) != 0)
-        ok = 0;
-    return ok;
+        return cs_card_why();
+    /* a card that is not there any more, or an emulator that does not keep what is written, is not a save */
+    back = cs_card_read(name, kind, &i);
+    if (!back)
+        return cs_card_fail(cs_card_err == CS_CARD_NOMEMORY ? CS_CARD_NOMEMORY : CS_CARD_NOTKEPT);
+    ok = i == len;
+    for (i = 0; ok && i < len; i++)
+        if (back[i] != (bytewords ? (int)(unsigned char)((const char *)w)[i] : w[i]))
+            ok = 0;
+    free(back);
+    return ok ? !cs_card_fail(CS_CARD_OK) : cs_card_fail(CS_CARD_NOTKEPT);
 }
 
 /* the file's words after its header, in the temporary ring; NULL when it is not one of ours */
@@ -3009,11 +3060,23 @@ static int *cs_card_read(cs_string *name, int kind, int *len)
     const char *n = cs_card_name(name);
     FILE *f;
     int head[3], *w;
-    if (!n || cs_card_state() != V32CARD_READY)
+    int state;
+    if (!n) {
+        cs_card_fail(CS_CARD_BADNAME);
         return NULL;
+    }
+    state = cs_card_state();
+    if (state != V32CARD_READY) {
+        cs_card_fail(state == V32CARD_NONE ? CS_CARD_NOCARD : state == V32CARD_FOREIGN ? CS_CARD_FOREIGN : CS_CARD_NOFILE);
+        return NULL;
+    }
+    errno = 0;
     f = fopen(n, "r");
-    if (!f)
+    if (!f) {
+        cs_card_fail(errno == ENOMEM ? CS_CARD_NOMEMORY : CS_CARD_NOFILE);
         return NULL;
+    }
+    cs_card_fail(CS_CARD_NOFILE);               /* until it proves to be one of ours */
     if (fread(head, sizeof(int), 3, f) != 3 || head[0] != CS_SAVE_MAGIC || head[1] != kind || head[2] < 0 ||
         head[2] > 262144) {
         fclose(f);
@@ -3021,6 +3084,7 @@ static int *cs_card_read(cs_string *name, int kind, int *len)
     }
     w = (int *)malloc((head[2] + 1) * sizeof(int));
     if (!w) {
+        cs_card_fail(CS_CARD_NOMEMORY);
         fclose(f);
         return NULL;
     }
@@ -3030,6 +3094,7 @@ static int *cs_card_read(cs_string *name, int kind, int *len)
         return NULL;
     }
     fclose(f);
+    cs_card_fail(CS_CARD_OK);
     *len = head[2];
     return w;
 }

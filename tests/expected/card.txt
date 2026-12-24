@@ -1,7 +1,12 @@
 card Blank
 first run
+no file True NoFile
 saved True True
 temp True True False
+None False BadName
+flags True 5 -1 7
+True False Full
+13 more, Full
 Press any key to continue
 card Ready
 second run, state Ready
@@ -12,6 +17,11 @@ True
 Press any key to continue
 card None
 first run
+no file True NoCard
 saved False False
 temp False False False
+NoCard False BadName
+flags False lost
+False False NoCard
+0 more, NoCard
 Press any key to continue

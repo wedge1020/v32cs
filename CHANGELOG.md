@@ -8,6 +8,12 @@ Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --v
   the constants `NAME_WIDTH`, `NAME_HEIGHT`, `NAME_TILE_WIDTH` and `NAME_TILE_HEIGHT`. The C has v32cc's `#tilemap`
   (v32cc `20261224-dev` or later). The map is read only, and not an `int[,]` object.
 - New tests: `tests/tilemap.cs`, `tests/tilemap_errors.cs`, `tests/tilemap_use_errors.cs`.
+- `MemoryCard.Error()` says why the last save or load failed (`CardError`: `NoCard`, `Foreign`, `BadName`, `Full`, `NoMemory`,
+  `NotKept`, `NoFile`); `Save` gave a bare `false` for all of them.
+- `Save` and `SaveText` read the file back and compare it. A card or an emulator that does not keep what is written now
+  gives `false` (`NotKept`) instead of a save that is not there. A save that the RAM has no room for is refused before the old one is touched.
+- Saves that hold a word of -1 need v32cc `20261224-dev` or later: `fwrite` stopped there before, `Save` gave `false`, and the save
+  before it was cut short. `tests/card.cs` checks one.
 
 ## 2026-12-23 (version `20261223-dev`)
 

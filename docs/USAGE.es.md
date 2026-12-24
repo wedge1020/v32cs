@@ -150,6 +150,17 @@ MemoryCard.SaveText("name", playerName);
 `MemoryCard.State()` es `None` sin tarjeta, `Blank` para una vacía (al guardar se formatea), `Ready`
 para una de este juego y `Foreign` para una de otro juego (que se deja intacta).
 
+`Save` vuelve a leer el archivo, así que `true` significa que está en la tarjeta. Tras un `false` (o un
+`null` de `Load`), `MemoryCard.Error()` dice por qué:
+
+```csharp
+if (!MemoryCard.Save("best", new[] { best, games }))
+    message = MemoryCard.Error() == CardError.Full ? "The card is full" : "Could not save";
+```
+
+Es `NoCard`, `Foreign`, `BadName`, `Full` (sin espacio, o ya hay 16 archivos), `NoMemory` (falta RAM),
+`NotKept` (lo escrito no está en la tarjeta) o `NoFile`.
+
 ## Música y efectos de sonido
 
 `#tone Music "music/game.tone"` lee un banco de V32SYNTH (consulta V32SYNTH.md). Sus canciones,
