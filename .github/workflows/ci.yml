@@ -37,7 +37,7 @@ jobs:
     name: Linux (gcc and clang)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -74,21 +74,21 @@ jobs:
     name: Linux (make check with v32cc, v32as, v32sim)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Check out v32cc
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: ${{ env.V32CC_REPO }}
           path: toolchain/v32cc
           token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
       - name: Check out v32as
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: ${{ env.V32AS_REPO }}
           path: toolchain/v32as
           token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
       - name: Check out v32sim
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: ${{ env.V32SIM_REPO }}
           path: toolchain/v32sim
@@ -132,7 +132,7 @@ jobs:
     name: macOS
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: make && make mancheck
       - run: |
           make dist DISTZIP=ci-package.zip
@@ -147,7 +147,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -166,7 +166,7 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: vmactions/openbsd-vm@v1
         with:
           usesh: true

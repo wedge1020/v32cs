@@ -49,7 +49,7 @@ jobs:
       version: ${{ steps.parse.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Parse and Check Version
         id: parse
@@ -114,21 +114,21 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Check Out v32cc
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: ${{ env.V32CC_REPO }}
           path: toolchain/v32cc
           token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
       - name: Check Out v32as
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: ${{ env.V32AS_REPO }}
           path: toolchain/v32as
           token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
       - name: Check Out v32sim
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: ${{ env.V32SIM_REPO }}
           path: toolchain/v32sim
@@ -271,7 +271,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       # The first steps of a Windows job run before MSYS2 exists, so the job's
       # default shell (msys2) is not there yet: this one names bash.
@@ -453,7 +453,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Checkout the release text
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           sparse-checkout: .github
 
