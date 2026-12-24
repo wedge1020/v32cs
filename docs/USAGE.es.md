@@ -128,7 +128,7 @@ v32sim --break=game.cs:42 bin/game.v32  # stops at that line, in the debugger
 ```
 
 `--keep-c` conserva el C junto al `.vbin`. Cada método de C# se convierte en una función de C con el
-nombre de su clase y su método (`Player_Update`), lo que ayuda al leer perfiles y trazas.
+nombre de su clase y su método (`Player_Update`; `Player_Update_s0` en el ensamblador, y por tanto en v32sim), lo que ayuda al leer perfiles y trazas.
 
 `--null-checks` comprueba null en cada acceso a un miembro (por defecto v32cs solo comprueba donde el
 hardware no lo detectaría), y `--no-bounds-check` quita las comprobaciones de índices de los arrays
@@ -226,7 +226,7 @@ Los tipos de valor se pasan como sus tipos de C (`int`, `float`, un struct por v
 referencias como punteros a los objetos tal como los dispone `csrt.h` (los elementos de un array siguen
 a su cabecera, `cs_string` contiene la longitud y los caracteres de una cadena). La función debe estar
 en el C que compila v32cc, así que esto es sobre todo para la biblioteca; `v32.Peek` y `v32.Poke` leen
-y escriben memoria y puertos directamente desde C#.
+y escriben memoria directamente desde C#.
 
 ## Las pruebas
 

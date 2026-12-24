@@ -512,6 +512,10 @@ static void lex(Lexer *L)
             }
             while (isalnum((unsigned char)*L->p) || *L->p == '_')
                 L->p++;
+            if (!t.at_id && L->p - s == 6 && !strncmp(s, "global", 6) && L->p[0] == ':' && L->p[1] == ':') {
+                L->p += 2;      /* global::System.X is System.X */
+                continue;
+            }
             t.kw = t.at_id ? -1 : find_kw(s, (int)(L->p - s));
             t.kind = t.kw >= 0 ? TK_KW : TK_ID;
             t.text = xstrndup(s, (int)(L->p - s));

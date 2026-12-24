@@ -11,7 +11,7 @@ Press any key to continue
 card Ready
 second run, state Ready
 3: 900,450,120
-ANN
+ANN 8364
 True
 True
 Press any key to continue

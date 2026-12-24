@@ -535,6 +535,8 @@ Member *clone_member(Member *m);
 void emit_program(Program *p, FILE *out);
 
 /* ---- scripts.c -------------------------------------------------------------------------- */
+int tone_has(Hint *h, const char *name);
+char *script_file(Hint *h, const char *first);
 void write_build_scripts(const char *cs, Vec *sources, Vec *opts, Vec *textures, Vec *sounds,
                          const char *romxml, int debug);
 

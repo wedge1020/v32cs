@@ -116,11 +116,11 @@ installe les pages traduites à côté des pages anglaises (`man/es/man1`, `man/
 CMake fait la même chose :
 
 ```sh
-cmake -S . -B build
-cmake --build build
-ctest --test-dir build    # the full suite only when v32cc, v32as, v32sim and python3 are found
-sudo cmake --install build
-cmake --build build --target uninstall
+cmake -S . -B build-cmake
+cmake --build build-cmake
+ctest --test-dir build-cmake    # the full suite only when v32cc, v32as, v32sim and python3 are found
+sudo cmake --install build-cmake
+cmake --build build-cmake --target uninstall
 ```
 
 Le zip produit par `make dist` se décompresse dans le dossier v32tools (`/usr/local/Vircon32/v32tools`,
@@ -128,14 +128,14 @@ ou `C:\Program Files\Vircon32\v32tools`) : `v32cs`, `include/v32cs/` avec l'envi
 et la bibliothèque, `LICENSE` et `docs/v32cs/`. Le programme trouve son environnement d'exécution à
 côté de lui-même ; `v32cs --print-runtime-dir` indique où (`V32CS_LIB` en désigne un autre).
 
-v32cs nécessite v32cc 20261219-dev ou plus récent (`--long-long=64`, `<v32synth.h>`, malloc et free en
+v32cs nécessite v32cc 20261224-dev ou plus récent (`#tilemap`, `--long-long=64`, `<v32synth.h>`, malloc et free en
 mode hébergé, blocs asm avec étiquettes).
 
 ## État
 
 Jeune, mais déjà utilisé pour un jeu complet (Embers of Qasira, un RPG) : le sous-ensemble décrit dans
 [docs/SUBSET.fr.md](docs/SUBSET.fr.md) fonctionne de bout en bout et est testé dans v32sim
-(`make check` : 31 vérifications). Ensuite, à peu près dans cet ordre : les fonctions locales, les types
+(`make check` : 42 vérifications). Ensuite, à peu près dans cet ordre : les fonctions locales, les types
 valeur nullables, les tuples, puis un environnement d'exécution plus petit pour les programmes qui
 n'utilisent pas l'écran texte de la console.
 

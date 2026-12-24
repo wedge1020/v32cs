@@ -3,6 +3,7 @@
  * generic instances only as far as something uses them. */
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include "emit_int.h"
 
 static Buf o_boxt;
@@ -935,6 +936,7 @@ static void try_stmt(Fn *f, Node *n)
     Jump *j = xcalloc(1, sizeof *j);
     int i, k = f->ntmp++;
     char *h = xprintf("h%d", k), *h2 = xprintf("hc%d", k), *pend = xprintf("pend%d", k), *exv_ = xprintf("ex%d", k);
+    char *caught = xprintf("caught%d", k);
     int has_catch = n->list2.n > 0;
     if (!g_opts.exceptions) {
         if (has_catch) {
@@ -980,6 +982,8 @@ static void try_stmt(Fn *f, Node *n)
     emitf(f, "} else {\n");
     f->ind++;
     emitf(f, "cs_object *%s;\n", exv_);
+    if (has_catch)
+        emitf(f, "int %s = 0;\n", caught);         /* a catch whose when is false leaves the exception to the next one */
     emitf(f, "cs_htop = %s.prev;\n", h);
     emitf(f, "%s = cs_exc;\n", exv_);
     if (n->b) {
@@ -1016,21 +1020,18 @@ static void try_stmt(Fn *f, Node *n)
             }
             if (c->name && t) {
                 l = add_local(f, c->name, t, c->line);
-                emitf(f, "%s%s {\n", i ? "else " : "", test ? xprintf("if (%s)", test) : (c->when ? "if (1)" : "if (1)"));
+                emitf(f, "if (%s%s) {\n", i ? xprintf("!%s", caught) : "1", test ? xprintf(" && %s", test) : "");
                 f->ind++;
                 emitf(f, "%s", decl_local(l, ctype(t), xprintf("(%s)%s", ctype(t), exv_)));
             } else {
-                emitf(f, "%s%s {\n", i ? "else " : "", test ? xprintf("if (%s)", test) : "if (1)");
+                emitf(f, "if (%s%s) {\n", i ? xprintf("!%s", caught) : "1", test ? xprintf(" && %s", test) : "");
                 f->ind++;
             }
             if (c->when) {
-                emitf(f, "if (!%s) {\n", exb(f, c->when));
-                f->ind++;
-                emitf(f, "%s;\n", n->b ? xprintf("%s = %s", pend, exv_) : xprintf("cs_rethrow(%s)", exv_));
-                f->ind--;
-                emitf(f, "} else {\n");
+                emitf(f, "if (%s) {\n", exb(f, c->when));
                 f->ind++;
             }
+            emitf(f, "%s = 1;\n", caught);
             f->catch_var = exv_;
             block_stmts(f, c->body);
             f->catch_var = save_cv;
@@ -1049,7 +1050,7 @@ static void try_stmt(Fn *f, Node *n)
             int catches_all = !last->tref || (last->tref && resolve_type(last->tref, &f->cx) &&
                                               resolve_type(last->tref, &f->cx)->d == g_prog->exception);
             if (!catches_all || last->when)
-                emitf(f, "else %s;\n", n->b ? xprintf("%s = %s", pend, exv_) : xprintf("cs_rethrow(%s)", exv_));
+                emitf(f, "if (!%s) %s;\n", caught, n->b ? xprintf("%s = %s", pend, exv_) : xprintf("cs_rethrow(%s)", exv_));
         } else
             emitf(f, "%s = %s;\n", pend, exv_);
         if (jc)
@@ -1088,7 +1089,7 @@ static void switch_stmt(Fn *f, Node *n)
     char *sv;
     int i, k, use_c = is_cswitch_type(t), endl, defsec = -1;
     Jump *j = xcalloc(1, sizeof *j);
-    Scope sc;
+    Scope sc, *css;
     if (t == t_error)
         return;
     sv = val(f, &subj);
@@ -1158,9 +1159,11 @@ static void switch_stmt(Fn *f, Node *n)
         j->brk = endl;
         j->swvar = l->cname;
         emitf(f, "%s", decl_local(l, ctype(t), sv));
-        /* the tests */
+        /* the tests: a section's variables are its own, so its scope is kept for its statements */
+        css = xcalloc(n->list2.n + 1, sizeof *css);
         for (i = 0; i < n->list2.n; i++) {
             Case *c = n->list2.v[i];
+            push_scope(f, &css[i]);
             for (k = 0; k < c->labels.n; k++) {
                 Node *e = c->labels.v[k];
                 char *test;
@@ -1178,7 +1181,8 @@ static void switch_stmt(Fn *f, Node *n)
                     cmp->op = OP_EQ;
                     cmp->a = name_node(l->name, e->line);
                     cmp->b = e->b;
-                    test = xprintf("(%s && %s)", exb(f, cmp), exb(f, e->c));
+                    test = boxed_const(f, l->name, t, e->b);
+                    test = xprintf("(%s && %s)", test ? test : exb(f, cmp), exb(f, e->c));
                 } else if (e->kind == E_IS) {
                     Node *is = new_node(E_IS, e->line);
                     *is = *e;
@@ -1197,10 +1201,13 @@ static void switch_stmt(Fn *f, Node *n)
                     cmp->op = OP_EQ;
                     cmp->a = name_node(l->name, e->line);
                     cmp->b = e;
-                    test = exb(f, cmp);
+                    test = boxed_const(f, l->name, t, e);
+                    if (!test)
+                        test = exb(f, cmp);
                 }
                 emitf(f, "if (%s) goto cs_sw%d_%d;\n", test, j->swno, i);
             }
+            pop_scope(f);
         }
         if (defsec >= 0)
             emitf(f, "goto cs_sw%d_%d;\n", j->swno, defsec);
@@ -1209,9 +1216,8 @@ static void switch_stmt(Fn *f, Node *n)
         vec_push(&f->jumps, j);
         for (i = 0; i < n->list2.n; i++) {
             Case *c = n->list2.v[i];
-            Scope cs;
             emitf(f, "cs_sw%d_%d:\n", j->swno, i);
-            push_scope(f, &cs);
+            f->sc = &css[i];
             emitf(f, "{\n");
             f->ind++;
             for (k = 0; k < c->stmts.n; k++)
@@ -1727,6 +1733,116 @@ static void field_inits(Fn *f, Decl *d, int statics)
     }
 }
 
+/* ---- does a method return on every path? ----------------------------------------------------
+ * C#'s rule (CS0161): the end of a method that returns a value must not be reachable. Only literals count as
+ * constant conditions, and a method with a goto to a label is not looked at: the run-time check stays for those. */
+static int has_label(Node *n)
+{
+    int i, k;
+    if (!n)
+        return 0;
+    if (n->kind == S_LABEL)
+        return 1;
+    if (n->kind < S_BLOCK)
+        return 0;
+    if (n->kind == S_SWITCH) {
+        for (i = 0; i < n->list2.n; i++) {
+            Case *c = n->list2.v[i];
+            for (k = 0; k < c->stmts.n; k++)
+                if (has_label(c->stmts.v[k]))
+                    return 1;
+        }
+        return 0;
+    }
+    if (n->kind == S_TRY)
+        for (i = 0; i < n->list2.n; i++)
+            if (has_label(((Catch *)n->list2.v[i])->body))
+                return 1;
+    if (n->kind == S_BLOCK)
+        for (i = 0; i < n->list.n; i++)
+            if (has_label(n->list.v[i]))
+                return 1;
+    return has_label(n->a) || has_label(n->b) || has_label(n->c);
+}
+
+static int always(Node *n)
+{
+    while (n && n->kind == E_PAREN)
+        n = n->a;
+    return !n || (n->kind == E_BOOL && n->ival);
+}
+
+static int runs_on(Node *n, int *broke);
+
+static int list_runs_on(Vec *v, int *broke)
+{
+    int i;
+    for (i = 0; i < v->n; i++)
+        if (!runs_on(v->v[i], broke))
+            return 0;
+    return 1;
+}
+
+/* can what follows n be reached? *broke: a break out of the loop or switch round n was met */
+static int runs_on(Node *n, int *broke)
+{
+    int i, out = 0, on;
+    if (!n)
+        return 1;
+    switch (n->kind) {
+    case S_RETURN: case S_THROW: case S_GOTO: case S_GOTOCASE: case S_CONTINUE:
+        return 0;
+    case S_BREAK:
+        *broke = 1;
+        return 0;
+    case S_BLOCK:
+        return list_runs_on(&n->list, broke);
+    case S_IF:
+        on = runs_on(n->b, broke);
+        return (n->c ? runs_on(n->c, broke) : 1) || on;
+    case S_WHILE:
+        runs_on(n->b, &out);
+        return out || !always(n->a);
+    case S_FOR:
+        runs_on(n->c, &out);
+        return out || !always(n->b);
+    case S_DO:
+        runs_on(n->b, &out);
+        return out || !always(n->a);
+    case S_FOREACH:
+        return 1;
+    case S_SWITCH: {
+        int def = 0;
+        for (i = 0; i < n->list2.n; i++) {
+            Case *c = n->list2.v[i];
+            int k;
+            for (k = 0; k < c->labels.n; k++)
+                if (!c->labels.v[k])
+                    def = 1;
+            if (list_runs_on(&c->stmts, &out))
+                out = 1;
+        }
+        return out || !def;
+    }
+    case S_TRY:
+        on = runs_on(n->a, broke);
+        for (i = 0; i < n->list2.n; i++)
+            if (runs_on(((Catch *)n->list2.v[i])->body, broke))
+                on = 1;
+        return on && runs_on(n->b, broke);
+    case S_USING:
+        return (n->flags & NF_IMPLICIT) ? 1 : runs_on(n->b, broke);
+    }
+    return 1;
+}
+
+void check_returns(Node *body, Type *ret, int line, const char *name)
+{
+    int broke = 0;
+    if (ret && ret != t_void && ret != t_error && !has_label(body) && runs_on(body, &broke))
+        error_at(line, "%s: not every way through it returns a value (%s)", name, type_name(ret));
+}
+
 static void emit_body(Fn *f, Member *m)
 {
     Node *b = m->body;
@@ -1744,6 +1860,8 @@ static void emit_body(Fn *f, Member *m)
             emitf(f, "return %s;\n", exv(f, b, f->ret));
         return;
     }
+    if (m->kind != MK_CTOR)
+        check_returns(b, f->ret, m->line, !strncmp(m->name, "get_", 4) && m->prop ? m->name + 4 : m->name);
     block_stmts(f, b);
 }
 
@@ -1908,6 +2026,8 @@ static void emit_method(Member *m)
         if (body.s)
             buf_puts(&out, body.s);
         buf_puts(&out, "}\n\n");
+        if (g_opts.line_markers && m->line > 0)         /* its lines are the constructor's, not the next method's */
+            buf_printf(&out, "#line %d \"%s\"\n", line_no(m->line), line_file(m->line));
         /* the function new calls */
         {
             Buf np = {0}, na = {0};
@@ -1961,6 +2081,31 @@ static void emit_method(Member *m)
     buf_puts(&o_funcs, out.s);
 }
 
+static Vec sinit_text;          /* what each of q_sinit does, in C */
+
+/* The static fields of the classes in the order they are needed: C# sets a class up when it is first used, so
+ * one whose initializers name another class (a field or a method of it) comes after that one. Classes that need
+ * each other keep the order of the source. */
+static void sinit_visit(int i, char *state, Vec *order)
+{
+    int k;
+    if (state[i])
+        return;
+    state[i] = 1;
+    for (k = 0; k < q_sinit.n; k++) {
+        char *name = xprintf("%s_", ((Decl *)q_sinit.v[k])->cname), *p = sinit_text.v[i];
+        size_t n = strlen(name);
+        while (k != i && (p = strstr(p, name)) != NULL) {
+            if (p == (char *)sinit_text.v[i] || !(isalnum((unsigned char)p[-1]) || p[-1] == '_')) {
+                sinit_visit(k, state, order);
+                break;
+            }
+            p += n;
+        }
+    }
+    vec_push(order, q_sinit.v[i]);
+}
+
 static void emit_sinit(Decl *d)
 {
     Fn fn;
@@ -1985,6 +2130,7 @@ static void emit_sinit(Decl *d)
         }
     }
     buf_printf(&o_protos, "static void %s_sinit(void);\n", d->cname);
+    vec_push(&sinit_text, xprintf("%s%s", fn.hoist.s ? fn.hoist.s : "", body.s ? body.s : ""));
     buf_printf(&o_funcs, "static void %s_sinit(void)\n{\n%s%s}\n\n", d->cname, fn.hoist.s ? fn.hoist.s : "",
                body.s ? body.s : "");
 }
@@ -2386,9 +2532,18 @@ void emit_program(Program *p, FILE *out)
     /* static initializers in declaration order, the library's first */
     {
         Decl **v = xcalloc(q_sinit.n + 1, sizeof *v);
+        char *state = xcalloc(q_sinit.n + 1, 1);
+        Vec order = {0};
+        int k;
         for (i = 0; i < q_sinit.n; i++)
             v[i] = q_sinit.v[i];
         qsort(v, q_sinit.n, sizeof *v, by_id);
+        for (i = 0; i < q_sinit.n; i++)
+            for (k = 0; k < q_sinit.n; k++)
+                if (q_sinit.v[k] == v[i])
+                    sinit_visit(k, state, &order);
+        for (i = 0; i < order.n; i++)
+            v[i] = order.v[i];
         buf_puts(&o_main, "int main(void)\n{\n    cs_init();\n");
         for (i = 0; i < q_sinit.n; i++)
             buf_printf(&o_main, "    %s_sinit();\n", v[i]->cname);

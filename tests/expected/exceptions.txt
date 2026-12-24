@@ -18,5 +18,6 @@ loop 2
 fin 2
 rethrow inner
 outer System.InvalidOperationException: inner
+ first n1 done 1 second n2 done 2 rest done 3
 Unhandled exception. MyError: not caught
 Press any key to continue

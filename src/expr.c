@@ -45,6 +45,8 @@ static X xconst_i(Type *t, long long v)
 static char *fmt_float(double v)
 {
     char *s = xprintf("%.9g", v);
+    if (v != v || v > 3.4028235677973366e38 || v < -3.4028235677973366e38)      /* C has no literal for these */
+        return xprintf("cs_float_bits(%s)", v != v ? "0x7FC00000" : v > 0 ? "0x7F800000" : "(int)0xFF800000");
     if (!strchr(s, '.') && !strchr(s, 'e') && !strchr(s, 'n') && !strchr(s, 'i'))
         s = xprintf("%s.0", s);
     return xprintf("%sf", s);
@@ -886,6 +888,33 @@ static int try_candidate(Fn *f, Member *m, Arg *args, int na, Vec *targs, Pick *
     return 1;
 }
 
+/* C#'s better conversion: of two parameters the one that converts to the other, and int before uint */
+static int nearer(Pick *a, Pick *b)
+{
+    int i, win = 0;
+    if (a->args || b->args || a->expanded || b->expanded)
+        return 0;
+    for (i = 0; i < a->m->params.n && i < b->m->params.n; i++) {
+        Type *p = ((Param *)a->m->params.v[i])->ty, *q = ((Param *)b->m->params.v[i])->ty;
+        int pq, qp;
+        if (!p || !q || p == q || p->k == TY_TPARAM || q->k == TY_TPARAM)
+            continue;
+        pq = imp_cost(p, q) >= 0;
+        qp = imp_cost(q, p) >= 0;
+        if (pq == qp) {
+            int ps = p->k == TY_SBYTE || p->k == TY_SHORT || p->k == TY_INT || p->k == TY_LONG;
+            int qs = q->k == TY_SBYTE || q->k == TY_SHORT || q->k == TY_INT || q->k == TY_LONG;
+            if (!is_integral(p) || !is_integral(q) || ps == qs)
+                return 0;
+            pq = ps;
+        }
+        if (!pq)
+            return 0;
+        win = 1;
+    }
+    return win;
+}
+
 static int better(Pick *a, Pick *b)
 {
     if (a->cost != b->cost)
@@ -896,7 +925,7 @@ static int better(Pick *a, Pick *b)
         return a->defaults < b->defaults;
     if (!!a->m->generic != !!b->m->generic)
         return !a->m->generic;
-    return 0;
+    return nearer(a, b);
 }
 
 static char *describe_args(Arg *args, int na)
@@ -965,6 +994,22 @@ static int borrows(Member *m)
     return find_attr(&m->attrs, "Borrow") != NULL;
 }
 
+/* x.ToString() or x.ToString("format") */
+static int is_tostring(Node *n)
+{
+    return n->kind == E_CALL && n->a->kind == E_MEMBER && !(n->a->flags & NF_CONDACC) && !strcmp(n->a->name, "ToString") &&
+           (!n->list.n || (n->list.n == 1 && ((Node *)n->list.v[0])->kind == E_STR));
+}
+
+static char *tostring_format(Node *s)
+{
+    Buf b = {0};
+    int i;
+    for (i = 0; i < s->slen; i++)
+        buf_putc(&b, s->str[i] < 128 ? s->str[i] : '?');
+    return b.s && *b.s ? b.s : NULL;
+}
+
 /* the C arguments for the chosen method, converted */
 static void convert_args(Fn *f, Member *m, Arg *args, int na, Pick *pk, Vec *out, int line)
 {
@@ -1021,8 +1066,17 @@ static void convert_args(Fn *f, Member *m, Arg *args, int na, Pick *pk, Vec *out
             Arg *a = &args[i];
             if (a->outvar) {
                 Type *t = a->x.t ? a->x.t : p->ty;
-                Local *l = add_local(f, a->n->name, t, a->n->line);
-                buf_puts(&f->hoist, hoist_local(l, ctype(t)));
+                Local *l = NULL, *o;
+                int k;
+                /* an argument can be translated twice (once to choose the overload): the variable is there then */
+                for (k = 0; k < f->sc->locals.n && !l; k++)
+                    if ((o = f->sc->locals.v[k]) == a->n->local && o->ty == t && !strcmp(o->name, a->n->name))
+                        l = o;
+                if (!l) {
+                    l = add_local(f, a->n->name, t, a->n->line);
+                    buf_puts(&f->hoist, hoist_local(l, ctype(t)));
+                    a->n->local = l;
+                }
                 l->assigned = 1;
                 vec_push(out, xprintf("&%s", l->cname));
             } else if (a->x.k == XL) {
@@ -1037,7 +1091,7 @@ static void convert_args(Fn *f, Member *m, Arg *args, int na, Pick *pk, Vec *out
             continue;
         }
         if (borrow && args[i].n && is_string(p->ty) &&
-            (args[i].n->kind == E_INTERP || (args[i].n->kind == E_BINARY && args[i].n->op == '+'))) {
+            (args[i].n->kind == E_INTERP || is_tostring(args[i].n) || (args[i].n->kind == E_BINARY && args[i].n->op == '+'))) {
             /* a string the callee does not keep: built in the scratch ring */
             X bx;
             f->ntmp += 0;
@@ -1375,8 +1429,10 @@ static char *lambda_to_delegate(Fn *f, Node *n, Type *dt)
             emitf(&lf, "%s;\n", x.k == XV || x.k == XL ? x.c : val(&lf, &x));
         } else
             emitf(&lf, "return %s;\n", exv(&lf, n->a, inv->ty));
-    } else
+    } else {
         block_stmts(&lf, n->a);
+        check_returns(n->a, inv->ty, n->line, "this lambda");
+    }
     lam->has_this = lf.uses_this;
     {
         Buf fn = {0};
@@ -1539,6 +1595,7 @@ char *val(Fn *f, X *x)
 
 /* ---- names --------------------------------------------------------------------------------- */
 static X member_access(Fn *f, X *r, const char *name, Vec *targs, int line, int is_static_access);
+static Type *color_color(Fn *f, Node *n);
 
 static X local_x(Fn *f, Local *l)
 {
@@ -1761,6 +1818,13 @@ static X member_access(Fn *f, X *r, const char *name, Vec *targs_nodes, int line
         return xerr();
     }
     if (r && r->k == XTONE) {
+        int i;
+        for (i = 0; i < g_hints.n; i++)
+            if (((Hint *)g_hints.v[i])->kind == 'n' && !strcmp(((Hint *)g_hints.v[i])->name, r->ns) &&
+                !tone_has(g_hints.v[i], name)) {
+                error_at(line, "\"%s\" has no song, effect or instrument called %s", ((Hint *)g_hints.v[i])->file, name);
+                return xerr();
+            }
         return xv(t_tone, xprintf("%s_%s", r->c, name)), (x = xv(t_tone, xprintf("%s_%s", r->c, name))), x.k = XV, x;
     }
     if (r && r->k == XT) {
@@ -1785,6 +1849,16 @@ static X member_access(Fn *f, X *r, const char *name, Vec *targs_nodes, int line
             return xv(t_int, xprintf("%s->length", null_checked(val(f, r))));
         if (!strcmp(name, "Rank"))
             return xconst_i(t_int, rt->rank);
+        if (!strcmp(name, "GetLength") || !strcmp(name, "GetUpperBound") || !strcmp(name, "GetLowerBound")) {
+            x = xv(rt, null_checked(val(f, r)));
+            x.ns = !strcmp(name, "GetLength") ? "dim0" : !strcmp(name, "GetUpperBound") ? "dim1" : "dim2";
+            return x;                                   /* the call is made in builtin_call */
+        }
+    }
+    if (rt->k == TY_ENUM && !is_static_access && !strcmp(name, "HasFlag")) {
+        x = xv(rt, val(f, r));
+        x.ns = "hasflag";
+        return x;
     }
     d = members_decl(rt);
     if (!d) {
@@ -2032,13 +2106,31 @@ static X string_build(Fn *f, Vec *pieces, Vec *fmts, Vec *aligns, int line)
 
 static X concat(Fn *f, Node *n)
 {
-    Vec nodes = {0}, xs = {0};
-    int i, all_const = 1, tmp = g_tmpstr;
+    Vec nodes = {0}, xs = {0}, fmts = {0}, aligns = {0};
+    int i, all_const = 1, plain = 1, tmp = g_tmpstr;
     g_tmpstr = 0;
     concat_parts(n, &nodes);
     for (i = 0; i < nodes.n; i++) {
         X *x = xcalloc(1, sizeof *x);
+        Node *in = nodes.v[i];
+        if (in->kind == E_INTERP) {             /* its parts go straight into this string */
+            int k;
+            for (k = 0; k < in->parts.n; k++) {
+                IPart *p = in->parts.v[k];
+                X *y = xcalloc(1, sizeof *y);
+                *y = p->hole ? ex(f, in->list.v[k], NULL) : xconst_s(p->text, p->len);
+                if (p->hole)
+                    all_const = 0;
+                vec_push(&xs, y);
+                vec_push(&fmts, p->hole ? p->format : NULL);
+                vec_push(&aligns, p->hole ? p->align : NULL);
+                plain = 0;
+            }
+            continue;
+        }
         *x = ex(f, nodes.v[i], NULL);
+        vec_push(&fmts, NULL);
+        vec_push(&aligns, NULL);
         if (x->cst != 3 && !(x->cst == 1 && x->t == t_char))
             all_const = 0;
         vec_push(&xs, x);
@@ -2062,7 +2154,7 @@ static X concat(Fn *f, Node *n)
             s[k] = (int)(intptr_t)cps.v[k];
         return xconst_s(s, cps.n);
     }
-    if (xs.n == 2 && !tmp) {
+    if (xs.n == 2 && !tmp && plain) {
         X *a = xs.v[0], *b = xs.v[1];
         if (is_string(a->t) && is_string(b->t))
         {
@@ -2072,7 +2164,7 @@ static X concat(Fn *f, Node *n)
             return r;
         }
     }
-    return string_build(f, &xs, NULL, NULL, n->line);
+    return string_build(f, &xs, &fmts, &aligns, n->line);
 }
 
 static X interp(Fn *f, Node *n)
@@ -3280,6 +3372,24 @@ static char *type_test(Fn *f, char *v, Type *from, Type *t, int line)
 }
 
 /* ---- patterns ------------------------------------------------------------------------------- */
+/* a constant pattern against an object (o is 5, case Dir.Up:, "yes" => ...): it has to hold a value of the
+ * constant's type, and that value. NULL when the local is no object, or the constant no value */
+char *boxed_const(Fn *f, const char *lname, Type *t, Node *c)
+{
+    X cv, o, un;
+    Node cmp;
+    if (!is_object(t) || c->kind == E_NULL)
+        return NULL;
+    cv = ex(f, c, NULL);
+    if (!cv.t || cv.t == t_error || !(is_prim(cv.t) || cv.t->k == TY_ENUM || is_string(cv.t)))
+        return NULL;
+    o = ex(f, name_node(lname, c->line), NULL);
+    un = xv(cv.t, cvt(f, &o, cv.t, c->line, 1));
+    memset(&cmp, 0, sizeof cmp);
+    cmp.line = c->line;
+    return xprintf("(%s && %s)", type_test(f, val(f, &o), t, cv.t, c->line), compare(f, &cmp, un, cv, OP_EQ).c);
+}
+
 static int pat_binds(Node *p)
 {
     if (!p)
@@ -3319,6 +3429,9 @@ char *pat_test(Fn *f, Node *p, const char *lname, Type *t)
     }
     case 'r': case 'c': {
         Node *cmp = new_node(E_BINARY, p->line);
+        char *boxed = p->op == 'c' ? boxed_const(f, lname, t, p->b) : NULL;
+        if (boxed)
+            return boxed;
         cmp->op = p->op == 'c' ? OP_EQ : (int)p->ival;
         cmp->a = name_node(lname, p->line);
         cmp->b = p->b;
@@ -3335,6 +3448,9 @@ char *pat_test(Fn *f, Node *p, const char *lname, Type *t)
             return exb(f, is);
         } else {
             Node *cmp = new_node(E_BINARY, p->line);
+            char *boxed = boxed_const(f, lname, t, p->b);
+            if (boxed)
+                return boxed;
             cmp->op = OP_EQ;
             cmp->a = name_node(lname, p->line);
             cmp->b = p->b;
@@ -3443,6 +3559,13 @@ static X is_x(Fn *f, Node *n)
     X a;
     if (n->d)
         return is_pat_x(f, n);
+    if (n->tref && !n->name && n->list.n && !resolve_type_q(n->tref, &f->cx, 1)) {
+        Node c = *n;                    /* x is Dir.Up: no type of that name, so a constant */
+        c.b = n->list.v[0];
+        c.tref = NULL;
+        c.list.n = 0;
+        return is_x(f, &c);
+    }
     a = ex(f, n->a, NULL);
     char *v, *tmp;
     Type *t;
@@ -3457,6 +3580,15 @@ static X is_x(Fn *f, Node *n)
             if (a.t->k == TY_DELEGATE)
                 return xv(t_bool, xprintf("(%s(%s).fn %s 0)", "", v, n->op == '!' ? "!=" : "=="));
             return xv(t_bool, xprintf("((void *)(%s) %s 0)", v, n->op == '!' ? "!=" : "=="));
+        }
+        if (is_object(a.t)) {
+            static int seq;
+            Local *l = add_local(f, xprintf("$ib%d", ++seq), a.t, n->line);
+            buf_puts(&f->hoist, hoist_local(l, ctype(a.t)));
+            l->assigned = 1;
+            tmp = boxed_const(f, l->name, a.t, n->b);
+            if (tmp)
+                return xv(t_bool, xprintf("((%s = %s), %s%s)", l->cname, v, n->op == '!' ? "!" : "", tmp));
         }
         {
             Node cmp;
@@ -3705,10 +3837,64 @@ static int is_static_ref(Node *a, const char *cls, int kw)
     return 0;
 }
 
+/* an array's GetLength(d), GetUpperBound(d) and GetLowerBound(d), and an enum value's HasFlag(v), which
+   have no declaration in the library: member_access has left which one in ns */
+static X builtin_call(Fn *f, X *fx, Node *n)
+{
+    const char *which = fx->ns;
+    Type *t = fx->t;
+    fx->ns = NULL;
+    if (n->list.n != 1) {
+        error_at(n->line, "%s takes 1 argument", ((Node *)n->a)->name);
+        return xerr();
+    }
+    if (!strcmp(which, "hasflag")) {
+        char *v = exv(f, n->list.v[0], t), *tmp = new_tmp(f);
+        return xv(t_bool, xprintf("({ int %s = %s; ((%s) & %s) == %s; })", tmp, v, fx->c, tmp, tmp));
+    }
+    {
+        char *d = exv(f, n->list.v[0], t_int);
+        char *c = xprintf("cs_dim(%s, %s, %d)", fx->c, d, t->rank);
+        if (!strcmp(which, "dim2"))
+            return xv(t_int, xprintf("(%s, 0)", c));
+        return xv(t_int, !strcmp(which, "dim1") ? xprintf("(%s - 1)", c) : c);
+    }
+}
+
 static X call_x(Fn *f, Node *n)
 {
     X fx;
     Node *callee = n->a;
+    if (is_tostring(n) && callee->a->kind != E_BASE) {
+        /* a number, or an enum value: written straight into the string (an enum was boxed for it) */
+        Type *named = color_color(f, callee);
+        int tmp = g_tmpstr;
+        X r;
+        g_tmpstr = 0;
+        r = named ? type_x(named, callee->line) : ex(f, callee->a, NULL);
+        g_tmpstr = tmp;
+        if (r.t == t_error && r.k == XV)
+            return r;
+        if ((r.k == XV || r.k == XL || r.k == XP || r.k == XI) && r.t &&
+            ((r.t->k == TY_ENUM && !n->list.n) || (tmp && is_numeric(r.t) && r.t->k != TY_CHAR))) {
+            X *p = xcalloc(1, sizeof *p);
+            Vec xs = {0}, fmts = {0}, aligns = {0};
+            *p = r;
+            vec_push(&xs, p);
+            vec_push(&fmts, n->list.n ? tostring_format(n->list.v[0]) : NULL);
+            vec_push(&aligns, NULL);
+            return string_build(f, &xs, &fmts, &aligns, n->line);
+        }
+        if (r.k == XV && r.t && r.t->k == TY_STRUCT && callee->a->kind == E_THIS)
+            r.k = XL;
+        fx = member_access(f, &r, callee->name, &callee->targs, callee->line, 0);
+        g_tmpstr = 0;
+        if (fx.t == t_error && fx.k == XV)
+            return fx;
+        fx = do_call(f, &fx, n);
+        g_tmpstr = tmp;
+        return fx;
+    }
     if (callee->kind == E_MEMBER && !(callee->flags & NF_CONDACC) && n->list.n >= 1 &&
         ((Node *)n->list.v[0])->kind == E_STR) {
         if (!strcmp(callee->name, "Format") && is_static_ref(callee->a, "String", KW_string) &&
@@ -3759,6 +3945,8 @@ static X call_x(Fn *f, Node *n)
         }
         return xv(r.t, xprintf("({ %s %s.fn ? %s : %s; })", decl, fx.c, r.c, zero_value(r.t)));
     }
+    if (fx.k == XV && fx.ns && (!strncmp(fx.ns, "dim", 3) || !strcmp(fx.ns, "hasflag")))
+        return builtin_call(f, &fx, n);
     if ((fx.k == XV || fx.k == XL || fx.k == XP) && fx.ns && !strcmp(fx.ns, "invoke"))
         fx.ns = NULL;
     return do_call(f, &fx, n);

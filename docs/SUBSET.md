@@ -34,7 +34,7 @@ text screen, and waits.
 | `decimal` | | not supported |
 | `string` | a reference | immutable, UTF-16 code units in one word each |
 | `object` | a reference | value types are boxed when stored in one |
-| `T[]`, `T[,]` | a reference | bounds-checked (`--no-bounds-check` turns the checks off) |
+| `T[]`, `T[,]` | a reference | bounds-checked (`--no-bounds-check` turns the checks off); `Length`, `Rank`, `GetLength(d)`, `GetUpperBound(d)`; no `[,,]` |
 
 Integer division by zero throws `DivideByZeroException` (the hardware would halt): v32cs emits
 the check. `checked` and `unchecked` blocks are accepted, and arithmetic always wraps.
@@ -51,7 +51,8 @@ same value (`0.33333334`, `3.4028235E+38`).
   Default interface methods are not supported.
 - **Structs**, held by value, with constructors, methods, properties and operators; boxed when
   stored in an `object`.
-- **Enums**, with explicit values and a base type; `ToString()` gives the name.
+- **Enums**, with explicit values and a base type; `ToString()` gives the name (a combination of flags gives
+  its number), and `HasFlag` tests for one.
 - **Properties**: auto-properties (`{ get; set; }`, `{ get; private set; }`, initializers),
   expression-bodied ones and full accessors; **indexers** (`this[int x, int y]`).
 - **Operators**: overloaded arithmetic, comparison and conversion operators (`implicit`,
@@ -222,6 +223,8 @@ an error that names the option.
 | tuples (`(1, "a")`) | a struct, or `out` parameters |
 | `unsafe`, pointers, `fixed`, `stackalloc` | `v32.Peek` and `v32.Poke`, or `[Native]` C functions |
 | records, primary constructors | classes and structs with constructors |
+| `new()` without a type, `[1, 2]`, ranges (`a[1..3]`, `a[^1]`), `"""` strings, `null!`, `required` | not yet: write the type, `new[] { 1, 2 }`, `Substring` or `GetRange`, `a[a.Length - 1]` |
+| extension methods, property and list patterns (`s is { Length: 2 }`) | a static method called as one, `when` |
 | local functions | not yet: a private static method, or a lambda (`Func<...>`) |
 | default interface methods | an abstract base class |
 | `decimal`, 64-bit `double` | `float`, `long` |

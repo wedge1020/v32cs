@@ -962,7 +962,12 @@ static Node *pat_prim(void)
         P->i = save;
         p->op = 'q';
         p->tref = tr;
-        p->b = unary();
+        if (T->kind == TK_ID && is_op(TK(1), OP_ARROW)) {       /* Name => value: an arm, not a lambda */
+            p->b = new_node(E_NAME, T->line);
+            p->b->name = T->text;
+            next();
+        } else
+            p->b = unary();
         return p;
     }
     error_at(line, "expected a pattern, found %s", tok_desc(T));
@@ -1110,10 +1115,31 @@ static Node *pattern_after_is1(Node *lhs, int line)
         n->b = unary();             /* a constant pattern */
         return n;
     }
-    n->tref = parse_type_after_is();
-    if (T->kind == TK_ID && !is_id(T, "when") && !is_id(T, "and") && !is_id(T, "or")) {
-        n->name = T->text;
-        next();
+    {
+        int from = P->i, to;
+        n->tref = parse_type_after_is();
+        if (T->kind == TK_ID && !is_id(T, "when") && !is_id(T, "and") && !is_id(T, "or")) {
+            n->name = T->text;
+            next();
+        } else if (n->tref && n->tref->kw < 0 && !n->tref->args.n && !n->tref->ranks.n && !n->tref->nullable) {
+            /* Dir.Up, or a const: a constant when there is no such type (is_x) */
+            Node *e = NULL;
+            to = P->i;
+            P->i = from;
+            while (P->i < to) {
+                if (T->kind == TK_ID) {
+                    Node *m = new_node(e ? E_MEMBER : E_NAME, line);
+                    m->name = T->text;
+                    m->a = e;
+                    e = m;
+                } else if (!at_op('.'))
+                    break;
+                next();
+            }
+            if (P->i == to && e)
+                vec_push(&n->list, e);
+            P->i = to;
+        }
     }
     return n;
 }
@@ -1288,6 +1314,23 @@ static Node *block(void)
     return n;
 }
 
+/* case int n:, case List<int> l:, case A.B x when ...: NULL when it is none of these */
+static Node *case_type(void)
+{
+    int save = P->i;
+    if (T->kind == TK_ID || (T->kind == TK_KW && is_type_kw(T->kw))) {
+        TypeRef *tr = parse_type_q(1);
+        if (tr && T->kind == TK_ID && !is_id(T, "when") && (is_op(TK(1), ':') || is_id(TK(1), "when"))) {
+            Node *e = new_node(E_IS, T->line);
+            e->tref = tr;
+            e->name = expect_id();
+            return e;
+        }
+        P->i = save;
+    }
+    return NULL;
+}
+
 static Node *switch_stmt(int line)
 {
     Node *n = new_node(S_SWITCH, line);
@@ -1317,7 +1360,7 @@ static Node *switch_stmt(int line)
                     e = new_node(E_IS, T->line);
                     e->tref = parse_type();
                     e->name = expect_id();
-                } else
+                } else if ((e = case_type()) == NULL)
                     e = pat_more(expr());
                 if (is_id(T, "when") && e->kind == E_PAT) {
                     next();

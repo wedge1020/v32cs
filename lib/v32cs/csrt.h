@@ -155,6 +155,8 @@ int cs_ix(int i, int n);
 #define CS_IX(i, n) ({ int i_ = (i); if ((unsigned)i_ >= (unsigned)(n)) cs_ck_fail(&cs_no_array); i_; })
 extern cs_array cs_no_array;
 int cs_ck3(cs_array *a, int i, int j, int k);
+int cs_dim(cs_array *a, int d, int rank);        /* GetLength(d) */
+float cs_float_bits(int b);                      /* an infinity or a NaN in a constant */
 
 cs_string *cs_str_from_c(const char *s);
 cs_string *cs_str_n(const int *p, int n);

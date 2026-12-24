@@ -4,6 +4,32 @@ Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --v
 
 ## 2026-12-24 (version `20261224-dev`)
 
+- An array has `GetLength(d)`, `GetUpperBound(d)` and `GetLowerBound(d)`, so a loop over an `int[,]` can ask for its rows and
+  columns, and an enum value has `HasFlag(v)`. All were "has no member named".
+- A method, property or lambda that returns a value and has a way to its end without a `return` is an error, as in C#. It
+  built, and stopped the program (a lambda: gave some value) when it came to that. A `throw`, `while (true)` and a `switch` with
+  `default` count as in C#; a method with a `goto` to a label is still checked at run time only.
+- `v32.Delete` and `v32.Free` with `--alloc=malloc` took about 34 cycles for every block on the heap (68000 with 2000 objects); they
+  take about 300, whatever is there.
+- `Video.Print` leaves the selected region as it was, as `Video.FillRect` does. A sprite drawn without selecting its region again
+  showed in the first frame only, the frame loop of docs/USAGE.md too.
+- Patterns: a constant against an `object` (`o is 5`, `case Dir.Up:`, `"yes" => ...`) compares type and value; it did not compile, or compared
+  the reference. `case int n:`, `case string s when ...:` and `case List<int> l:`, `Type => value` in a switch expression, `x is Dir.Up`, and
+  the same variable name in two sections of a `switch` work.
+- Text that goes straight to `Video.Print` or `Console.Write` is free in more cases: `x.ToString()` of a number (with a format too) and of an enum
+  value, and an interpolated string in a sum (`$"v {v}" + "x"`). They took heap that nothing freed. An enum's `ToString()` no longer boxes it.
+- `$"{int.TryParse(s, out int n)} {n}"` ("already declared here"), `Console.WriteLine` of a `byte`, `short`, `ushort` or `sbyte` ("ambiguous"),
+  and constants that are infinite (`1f / 0`) work. Overloads are chosen by C#'s better conversion.
+- `global::` is read. `string.Join` takes any `List<T>`, and `StringBuilder.Replace` strings.
+- A name that is not in the `#tone` file is an error that says so (it was v32cc's, about the C).
+- `Make.sh` and `Make.bat` find the pictures and sounds of a source file in a folder below the first one.
+- `catch (E e) when (...)`: when the condition is false the next `catch` gets its turn. The exception went on uncaught.
+- Static fields whose initializers name another class are set after that class's. They were set in the order of the source, and such a
+  field was 0 or null.
+- `MemoryCard.SaveText` keeps every character. Those beyond code 255 (the euro sign) lost bits.
+- With `-g`, the code that `new` calls belongs to the constructor's lines, not to those of the method after it.
+- `samples/catch.cs`: the coin is drawn where it is caught, and does not sound slow after a thud.
+- New test: `tests/tutorial.cs`. All of this comes from writing the tutorial series for v32ref.
 - `#tilemap NAME "level.tmx" ["Layer"]`: a layer of a Tiled map in the cartridge's ROM, read as `NAME[y, x]`, with
   the constants `NAME_WIDTH`, `NAME_HEIGHT`, `NAME_TILE_WIDTH` and `NAME_TILE_HEIGHT`. The C has v32cc's `#tilemap`
   (v32cc `20261224-dev` or later). The map is read only, and not an `int[,]` object.

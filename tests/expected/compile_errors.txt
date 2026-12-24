@@ -11,7 +11,12 @@ compile_errors.cs:32: error: Box has no member named Missing
 compile_errors.cs:33: error: try/catch needs exceptions, which are off: compile with --exceptions
 compile_errors.cs:33: note: without --exceptions, throw stops the program with its message; finally and using still work
 compile_errors.cs:34: error: Tune is a #tone file: name a song, effect or instrument in it (Tune.NAME)
+compile_errors.cs:34: error: "tone/test.tone" has no song, effect or instrument called nosuch
 compile_errors.cs:35: error: dynamic is not supported (there is no run-time binding)
 compile_errors.cs:36: error: nullable value types (int?) are not supported: use a flag beside the value, or a class
 compile_errors.cs:38: error: int[] has no member named Count (an array has Length)
+compile_errors.cs:40: error: Sign: not every way through it returns a value (int)
+compile_errors.cs:41: error: Find: not every way through it returns a value (int)
+compile_errors.cs:44: error: Half: not every way through it returns a value (int)
+compile_errors.cs:45: error: this lambda: not every way through it returns a value (int)
 exit 1

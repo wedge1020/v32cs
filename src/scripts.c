@@ -202,6 +202,28 @@ static char *beside(const char *path, const char *name)
     return slash ? xprintf("%.*s%s", (int)(slash - path + 1), path, name) : xstrdup(name);
 }
 
+/* a hint's file as the scripts name it, from the folder they are in, which is the first source's: a line in
+ * lib/Art.cs names its files from lib/ */
+char *script_file(Hint *h, const char *first)
+{
+    char *own, *dir, *path;
+    size_t n;
+    if (h->file[0] == '/' || h->file[0] == '\\' || (h->file[0] && h->file[1] == ':'))
+        return xstrdup(h->file);
+    own = beside(line_file(h->line), "");
+    dir = beside(first, "");
+    n = strlen(dir);
+    if (!strcmp(own, dir))
+        path = xstrdup(h->file);
+    else if (!strncmp(own, dir, n))
+        path = xprintf("%s%s", own + n, h->file);
+    else
+        path = xstrdup(h->path ? h->path : h->file);
+    free(own);
+    free(dir);
+    return path;
+}
+
 static int readable(const char *path)
 {
     FILE *f = fopen(path, "r");
@@ -231,6 +253,30 @@ static char *tone_path(Hint *h)
     return NULL;
 }
 
+/* is NAME a song, an effect or an instrument of the bank? A file that cannot be read here is v32cc's to report */
+int tone_has(Hint *h, const char *name)
+{
+    char *path = beside(line_file(h->line), h->file), line[4096], word[64], second[256];
+    FILE *f = fopen(path, "r");
+    int block = 0, found = 0;
+    free(path);
+    if (!f)
+        return 1;
+    while (!found && fgets(line, sizeof line, f)) {
+        int n = sscanf(line, " %63s %255[A-Za-z0-9_]", word, second);
+        if (n < 1 || *word == '#' || *word == ';')
+            continue;
+        if (!strcmp(word, "end"))
+            block = 0;
+        else if (!block && n == 2) {
+            found = !strcmp(second, name);
+            block = !strcmp(word, "song") || !strcmp(word, "sfx");
+        }
+    }
+    fclose(f);
+    return found;
+}
+
 static void push_sound(Vec *sounds, const char *path)
 {
     int i;
@@ -240,14 +286,14 @@ static void push_sound(Vec *sounds, const char *path)
     vec_push(sounds, xstrdup(path));
 }
 
-static Vec script_sounds(void)
+static Vec script_sounds(const char *first)
 {
     Vec sounds = {0};
     int i, w;
     for (i = 0; i < g_hints.n; i++) {
         Hint *h = g_hints.v[i];
         if (h->kind == 's') {
-            push_sound(&sounds, h->file);
+            push_sound(&sounds, script_file(h, first));
         } else if (h->kind == 'n') {
             char *path = tone_path(h);
             unsigned mask = tone_wave_mask(path);
@@ -255,7 +301,7 @@ static Vec script_sounds(void)
             for (w = 0; w < (int)(sizeof wave_names / sizeof wave_names[0]); w++)
                 if (mask & (1u << w)) {
                     char *name = xprintf("v32synth_%s.wav", wave_names[w]);
-                    char *wave = beside(h->file, name);
+                    char *wave = beside(script_file(h, first), name);
                     push_sound(&sounds, wave);
                     free(name);
                     free(wave);
@@ -271,7 +317,7 @@ void write_build_scripts(const char *bas, Vec *sources, Vec *opts, Vec *textures
     char *dir = slash ? xprintf("%.*s", (int)(slash - bas), bas) : xstrdup(".");
     const char *src = base_name(bas);
     char *name = strip_ext(src);
-    Vec tex = {0}, snd = {0}, expanded = script_sounds();
+    Vec tex = {0}, snd = {0}, expanded = script_sounds(bas);
     Buf srcs = {0};
     int sh, i, k;
 

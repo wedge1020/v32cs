@@ -529,12 +529,13 @@ void *cs_alloc_plain(int words) { return cs_alloc(words); }
 
 void cs_delete(cs_object *o)
 {
-    int start, end;
+    static int start;           /* the heap's first word; asked for once, because v32_heap_info walks the heap */
     if (!o || cs_in_tmp(o))
         return;
-    v32_heap_info(&start, &end, 0, 0, 0);
-    if ((int)o < start || (int)o > end)
-        return;                 /* a literal */
+    if (!start)
+        v32_heap_info(&start, 0, 0, 0, 0);
+    if (!start || (int)o < start || (int)o >= 0x400000)
+        return;                 /* a literal: below the heap, or in ROM */
     free(o);
 }
 
@@ -554,6 +555,7 @@ int cs_heap_used(void)
 
 int cs_peek(int a) { return *(volatile int *)a; }
 void cs_poke(int a, int v) { *(volatile int *)a = v; }
+float cs_float_bits(int b) { return *(float *)&b; }
 float cs_peekf(int a) { return *(volatile float *)a; }
 
 /* ---- strings -------------------------------------------------------------------- */
@@ -1211,6 +1213,17 @@ int cs_ck2(cs_array *a, int i, int j)
     if ((unsigned)i >= (unsigned)rows || (unsigned)j >= (unsigned)a->cols)
         cs_fail(CS_K_INDEX, 0);
     return i * a->cols + j;
+}
+
+int cs_dim(cs_array *a, int d, int rank)
+{
+    if (!a)
+        cs_fail(CS_K_NULL, 0);
+    if ((unsigned)d >= (unsigned)rank)
+        cs_fail(CS_K_INDEX, 0);
+    if (rank == 1)
+        return a->length;
+    return d ? a->cols : a->cols ? a->length / a->cols : 0;
 }
 
 int cs_ck3(cs_array *a, int i, int j, int k)
@@ -2792,12 +2805,13 @@ void cs_video_rect(int x, int y, int w, int h, int color)
 
 void cs_video_print(int x, int y, cs_string *s)
 {
-    int tex = get_selected_texture();
+    int tex = get_selected_texture(), reg = get_selected_region();
     if (!s)
         return;
     select_texture(-1);
     print_at(x, y, (int *)s->p);
     select_texture(tex);
+    select_region(reg);
 }
 
 /* A layer of tiles, as much of it as the screen shows. Each cell of the map is a region of the
@@ -3002,7 +3016,7 @@ int cs_card_delete(cs_string *name)
 
 static int *cs_card_read(cs_string *name, int kind, int *len);
 
-static int cs_card_write(cs_string *name, int kind, const int *w, int len, int bytewords)
+static int cs_card_write(cs_string *name, int kind, const int *w, int len)
 {
     const char *n = cs_card_name(name);
     FILE *f;
@@ -3028,13 +3042,7 @@ static int cs_card_write(cs_string *name, int kind, const int *w, int len, int b
     head[1] = kind;
     head[2] = len;
     ok = fwrite(head, sizeof(int), 3, f) == 3;
-    if (bytewords) {
-        const char *c = (const char *)w;
-        for (i = 0; ok && i < len; i++) {
-            int v = (unsigned char)c[i];
-            ok = fwrite(&v, sizeof(int), 1, f) == 1;
-        }
-    } else if (len)
+    if (len)
         ok = ok && (int)fwrite(w, sizeof(int), len, f) == len;
     if (!ok) {
         fclose(f);
@@ -3048,7 +3056,7 @@ static int cs_card_write(cs_string *name, int kind, const int *w, int len, int b
         return cs_card_fail(cs_card_err == CS_CARD_NOMEMORY ? CS_CARD_NOMEMORY : CS_CARD_NOTKEPT);
     ok = i == len;
     for (i = 0; ok && i < len; i++)
-        if (back[i] != (bytewords ? (int)(unsigned char)((const char *)w)[i] : w[i]))
+        if (back[i] != w[i])
             ok = 0;
     free(back);
     return ok ? !cs_card_fail(CS_CARD_OK) : cs_card_fail(CS_CARD_NOTKEPT);
@@ -3105,7 +3113,7 @@ int cs_card_save(cs_string *name, cs_array *data)
         return 0;
     if (data->esize != 1)
         return 0;
-    return cs_card_write(name, 1, (const int *)(data + 1), data->length, 0);
+    return cs_card_write(name, 1, (const int *)(data + 1), data->length);
 }
 
 cs_array *cs_card_load(cs_string *name)
@@ -3124,20 +3132,16 @@ int cs_card_savetext(cs_string *name, cs_string *text)
 {
     if (!text)
         return 0;
-    return cs_card_write(name, 2, (const int *)text->p, text->len, 1);
+    return cs_card_write(name, 2, (const int *)text->p, text->len);
 }
 
 cs_string *cs_card_loadtext(cs_string *name)
 {
-    int len, i, *w = cs_card_read(name, 2, &len);
-    char *c;
+    int len, *w = cs_card_read(name, 2, &len);
     cs_string *s;
     if (!w)
         return NULL;
-    c = (char *)w;
-    for (i = 0; i < len; i++)
-        c[i] = (char)w[i];
-    s = cs_str_n((const int *)c, len);
+    s = cs_str_n(w, len);
     free(w);
     return s;
 }

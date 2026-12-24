@@ -82,6 +82,14 @@ class Program
             catch (Exception e) { Console.WriteLine("rethrow " + e.Message); throw; }
         }
         catch (Exception e) { Console.WriteLine("outer " + e); }
+        foreach (int code in new[] { 1, 2, 3 })
+            try { if (code == 3) throw new ArgumentException("three"); throw new InvalidOperationException("n" + code); }
+            catch (InvalidOperationException e) when (e.Message == "n1") { Console.Write(" first " + e.Message); }
+            catch (InvalidOperationException e) { Console.Write(" second " + e.Message); }
+            catch (Exception e) when (e.Message == "x") { Console.Write(" never"); }
+            catch { Console.Write(" rest"); }
+            finally { Console.Write(" done " + code); }
+        Console.WriteLine();
         throw new MyError("not caught", 1);
     }
 }

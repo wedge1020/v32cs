@@ -123,7 +123,7 @@ v32sim --break=game.cs:42 bin/game.v32  # stops at that line, in the debugger
 ```
 
 `--keep-c` keeps the C beside the `.vbin`. Each C# method becomes a C function named after its
-class and method (`Player_Update`), which helps when reading profiles and traces.
+class and method (`Player_Update`; `Player_Update_s0` in the assembly, and so in v32sim), which helps when reading profiles and traces.
 
 `--null-checks` checks every member access for null (by default v32cs checks only where the
 hardware would not catch it), and `--no-bounds-check` drops the array index checks once a game
@@ -217,8 +217,8 @@ static class Fast
 Value types pass as their C types (`int`, `float`, a struct by value), references as
 pointers to the objects as `csrt.h` lays them out (an array's elements follow its header,
 `cs_string` holds a string's length and characters). The function must be in the C that v32cc
-compiles, so this is mostly for the library; `v32.Peek` and `v32.Poke` read and write memory and
-ports directly from C#.
+compiles, so this is mostly for the library; `v32.Peek` and `v32.Poke` read and write memory
+directly from C#.
 
 ## The tests
 

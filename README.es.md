@@ -113,11 +113,11 @@ documentos y la página de manual en español o en francés, con los nombres hab
 CMake hace lo mismo:
 
 ```sh
-cmake -S . -B build
-cmake --build build
-ctest --test-dir build    # the full suite only when v32cc, v32as, v32sim and python3 are found
-sudo cmake --install build
-cmake --build build --target uninstall
+cmake -S . -B build-cmake
+cmake --build build-cmake
+ctest --test-dir build-cmake    # the full suite only when v32cc, v32as, v32sim and python3 are found
+sudo cmake --install build-cmake
+cmake --build build-cmake --target uninstall
 ```
 
 El zip de `make dist` se descomprime en la carpeta de v32tools (`/usr/local/Vircon32/v32tools`, o
@@ -125,14 +125,14 @@ El zip de `make dist` se descomprime en la carpeta de v32tools (`/usr/local/Virc
 biblioteca, `LICENSE` y `docs/v32cs/`. El programa encuentra su entorno de ejecución junto a sí mismo;
 `v32cs --print-runtime-dir` muestra dónde (`V32CS_LIB` indica otro).
 
-v32cs necesita v32cc 20261219-dev o posterior (`--long-long=64`, `<v32synth.h>`, malloc y free en modo
+v32cs necesita v32cc 20261224-dev o posterior (`#tilemap`, `--long-long=64`, `<v32synth.h>`, malloc y free en modo
 *hosted*, bloques asm con etiquetas).
 
 ## Estado
 
 Temprano, pero ya usado para un juego completo (Embers of Qasira, un RPG): el subconjunto de
 [docs/SUBSET.es.md](docs/SUBSET.es.md) funciona de principio a fin y está probado en v32sim
-(`make check`: 31 comprobaciones). A continuación, más o menos en este orden: funciones locales, tipos
+(`make check`: 42 comprobaciones). A continuación, más o menos en este orden: funciones locales, tipos
 de valor anulables, tuplas, y luego un entorno de ejecución más pequeño para los programas que no usan
 la pantalla de texto de la consola.
 

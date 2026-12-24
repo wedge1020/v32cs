@@ -1,0 +1,24 @@
+up down five text float other other
+Down ? seven int 8 big 101 string a list 2 null
+cat way no
+15 42
+True False True False False
+True 12
+1
+-2
+3
+int
+int
+int
+uint
+Infinity -Infinity True
+1,2,3
+three three
+True
+Down Down
+00042
+v   42|002A
+Down!
+0
+-1 65
+Press any key to continue

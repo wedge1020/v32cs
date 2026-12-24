@@ -103,11 +103,11 @@ stages it).
 CMake does the same:
 
 ```sh
-cmake -S . -B build
-cmake --build build
-ctest --test-dir build    # the full suite only when v32cc, v32as, v32sim and python3 are found
-sudo cmake --install build
-cmake --build build --target uninstall
+cmake -S . -B build-cmake
+cmake --build build-cmake
+ctest --test-dir build-cmake    # the full suite only when v32cc, v32as, v32sim and python3 are found
+sudo cmake --install build-cmake
+cmake --build build-cmake --target uninstall
 ```
 
 The zip from `make dist` unpacks into the v32tools folder (`/usr/local/Vircon32/v32tools`, or
@@ -115,13 +115,13 @@ The zip from `make dist` unpacks into the v32tools folder (`/usr/local/Vircon32/
 library, `LICENSE` and `docs/v32cs/`. The program finds its run time beside itself;
 `v32cs --print-runtime-dir` shows where (`V32CS_LIB` names another).
 
-v32cs needs v32cc 20261219-dev or later (`--long-long=64`, `<v32synth.h>`, hosted malloc and free,
+v32cs needs v32cc 20261224-dev or later (`#tilemap`, `--long-long=64`, `<v32synth.h>`, hosted malloc and free,
 asm blocks with labels).
 
 ## Status
 
 Early, but used for a whole game (Embers of Qasira, an RPG): the subset in [docs/SUBSET.md](docs/SUBSET.md) works end to end and is tested
-in v32sim (`make check`: 31 checks). Next, in about this order: local
+in v32sim (`make check`: 42 checks). Next, in about this order: local
 functions, nullable value types, tuples, then a smaller run time for
 programs that do not use the console text screen.
 

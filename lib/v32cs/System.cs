@@ -272,7 +272,7 @@ namespace System
             v32.Delete(sb);
             return r;
         }
-        public static string Join(string sep, System.Collections.Generic.List<string> values)
+        public static string Join<T>(string sep, System.Collections.Generic.List<T> values)
         {
             var sb = new System.Text.StringBuilder();
             for (int i = 0; i < values.Count; i++) {
@@ -794,6 +794,23 @@ namespace System.Text
             for (int i = start; i + length < _len; i++)
                 _buf[i] = _buf[i + length];
             _len -= length;
+            return this;
+        }
+
+        public StringBuilder Replace(string a, string b)
+        {
+            if (string.IsNullOrEmpty(a))
+                throw new ArgumentException();
+            int n = a.Length, m = b == null ? 0 : b.Length;
+            for (int i = 0; i <= _len - n; )
+            {
+                int k = 0;
+                while (k < n && _buf[i + k] == a[k]) k++;
+                if (k < n) { i++; continue; }
+                Remove(i, n);
+                Insert(i, b);
+                i += m;
+            }
             return this;
         }
 

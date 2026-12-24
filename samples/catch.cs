@@ -40,7 +40,7 @@ static class Program
         Video.SelectRegion(BasketRegion);
         Video.DefineRegion(0, 0, 31, 31, 16, 16);
         Video.SelectRegion(CoinRegion);
-        Video.DefineRegion(32, 0, 63, 31, 16, 16);
+        Video.DefineRegion(32, 0, 63, 31, 48, 16);
 
         int best = 0, games = 0;
         CardState card = MemoryCard.State();
@@ -65,7 +65,8 @@ static class Program
                 if (basket.Catches(c)) {
                     score++;
                     speed += 0.25f;
-                    Audio.PlaySound(CoinSound);
+                    Audio.SelectChannel(Audio.PlaySound(CoinSound));
+                    Audio.SetChannelSpeed(1);      // a channel keeps its speed: a thud may have played on it
                     coins[i] = new Coin(60 + rnd.Next(520), speed);
                     v32.Delete(c);
                 } else if (c.Y > 376) {

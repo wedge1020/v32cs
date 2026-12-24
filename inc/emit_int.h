@@ -101,6 +101,8 @@ void emitf(Fn *f, const char *fmt, ...);
 void emit_line(Fn *f, int line);
 void stmt(Fn *f, Node *n);
 void block_stmts(Fn *f, Node *n);
+char *boxed_const(Fn *f, const char *lname, Type *t, Node *c);
+void check_returns(Node *body, Type *ret, int line, const char *name);
 char *desc_ref(Decl *d);
 char *new_fn_name(Decl *d);
 char *ctor_new_name(Member *ctor);

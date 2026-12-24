@@ -95,6 +95,7 @@ run names       "$here/names.cs"           60 --alloc=gc
 run nested      "$here/nested.cs"          60 --alloc=gc
 run generics    "$here/generics.cs"        100
 run features    "$here/features.cs"        300
+run tutorial    "$here/tutorial.cs"        300
 run exceptions  "$here/exceptions.cs"      300 --exceptions
 run checks      "$here/checks.cs"          100 --alloc=gc --exceptions
 run iterators   "$here/iterators.cs"       2000 --alloc=gc --exceptions

@@ -12,7 +12,7 @@ static class Program
             Console.WriteLine("first run");
             Console.WriteLine("no file " + (MemoryCard.Load("missing") == null) + " " + MemoryCard.Error());
             int[] hi = { 900, 450, 120 };
-            Console.WriteLine("saved " + MemoryCard.Save("scores", hi) + " " + MemoryCard.SaveText("name", "ANN \u00e9"));
+            Console.WriteLine("saved " + MemoryCard.Save("scores", hi) + " " + MemoryCard.SaveText("name", "ANN \u20ac"));
             Console.WriteLine("temp " + MemoryCard.SaveText("temp", "x") + " " + MemoryCard.Delete("temp") + " " + MemoryCard.Exists("temp"));
             Console.WriteLine(MemoryCard.Error() + " " + MemoryCard.Save("", hi) + " " + MemoryCard.Error());
             // a word of -1 (32 flags in one) is a word like any other
@@ -32,7 +32,8 @@ static class Program
         Console.WriteLine("second run, state " + MemoryCard.State());
         int[] back = MemoryCard.Load("scores");
         Console.WriteLine(back.Length + ": " + string.Join(",", back));
-        Console.WriteLine(MemoryCard.LoadText("name"));
+        string name = MemoryCard.LoadText("name");
+        Console.WriteLine(name.Substring(0, 3) + " " + (int)name[4]);
         Console.WriteLine(MemoryCard.Load("missing") == null);
         Console.WriteLine(MemoryCard.LoadText("scores") == null);
     }

@@ -646,8 +646,13 @@ int main(int argc, char **argv)
             if (rc != 0)
                 return rc;
         }
-        if (romxml && scripts)
+        if (romxml && scripts) {
+            tex0.n = 0;
+            for (i = 0; i < g_hints.n; i++)
+                if (((Hint *)g_hints.v[i])->kind == 't')
+                    vec_push(&tex0, script_file(g_hints.v[i], ins.v[0]));
             write_build_scripts(ins.v[0], &ins, &passed, &tex0, &snd0, romxml, debug);
+        }
         if (!want_vbin)
             return 0;
         n = 0;

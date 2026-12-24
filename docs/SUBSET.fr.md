@@ -35,7 +35,7 @@ l'écran texte, et attend.
 | `decimal` | | non pris en charge |
 | `string` | une référence | immuable, unités de code UTF-16 d'un mot chacune |
 | `object` | une référence | les types valeur sont encapsulés (boxing) quand on les y stocke |
-| `T[]`, `T[,]` | une référence | avec vérification des bornes (`--no-bounds-check` désactive les vérifications) |
+| `T[]`, `T[,]` | une référence | avec vérification des bornes (`--no-bounds-check` désactive les vérifications) ; `Length`, `Rank`, `GetLength(d)`, `GetUpperBound(d)` ; pas de `[,,]` |
 
 La division entière par zéro lève `DivideByZeroException` (le matériel s'arrêterait) : v32cs émet
 la vérification. Les blocs `checked` et `unchecked` sont acceptés, et l'arithmétique boucle
@@ -53,7 +53,8 @@ la même valeur (`0.33333334`, `3.4028235E+38`).
   quelconque. Les méthodes d'interface par défaut ne sont pas prises en charge.
 - **Structs**, stockées par valeur, avec constructeurs, méthodes, propriétés et opérateurs ;
   encapsulées (boxing) quand on les stocke dans un `object`.
-- **Enums**, avec valeurs explicites et type de base ; `ToString()` donne le nom.
+- **Enums**, avec valeurs explicites et type de base ; `ToString()` donne le nom (une combinaison de drapeaux
+  donne son nombre), et `HasFlag` en teste un.
 - **Propriétés** : propriétés automatiques (`{ get; set; }`, `{ get; private set; }`,
   initialiseurs), propriétés à corps d'expression et accesseurs complets ; **indexeurs**
   (`this[int x, int y]`).
@@ -232,6 +233,8 @@ par type et avec `when`, `finally` à la sortie, `throw;` pour relancer. Cela co
 | tuples (`(1, "a")`) | une struct, ou des paramètres `out` |
 | `unsafe`, pointeurs, `fixed`, `stackalloc` | `v32.Peek` et `v32.Poke`, ou des fonctions C `[Native]` |
 | records, constructeurs principaux | classes et structs avec constructeurs |
+| `new()` sans type, `[1, 2]`, intervalles (`a[1..3]`, `a[^1]`), chaînes `"""`, `null!`, `required` | pas encore : écrivez le type, `new[] { 1, 2 }`, `Substring` ou `GetRange`, `a[a.Length - 1]` |
+| méthodes d'extension, motifs de propriétés et de listes (`s is { Length: 2 }`) | une méthode statique appelée comme telle, `when` |
 | fonctions locales | pas encore : une méthode statique privée, ou une lambda (`Func<...>`) |
 | méthodes d'interface par défaut | une classe de base abstraite |
 | `decimal`, `double` sur 64 bits | `float`, `long` |

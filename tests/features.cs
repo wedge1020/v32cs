@@ -105,5 +105,9 @@ static class Program
         Console.WriteLine(u / 2 + " " + (u >> 28) + " " + (byte)300 + " " + (short)70000);
         checked { }
         Console.WriteLine(nameof(Program) + " " + typeof(Vec2).Name);
+        var grid = new int[3, 5];
+        Console.WriteLine($"{grid.GetLength(0)}x{grid.GetLength(1)} {grid.GetUpperBound(1)} {Names.GetLength(0)}");
+        var way = Dir.North | Dir.East;
+        Console.WriteLine($"{way.HasFlag(Dir.East)} {Dir.North.HasFlag(Dir.East)}");
     }
 }
