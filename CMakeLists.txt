@@ -91,7 +91,7 @@ set(V32CS_LIBDIR "${V32CS_TOOLS_ROOT}/include/v32cs")
 set(V32CS_DOCDIR "${V32CS_TOOLS_ROOT}/docs/v32cs")
 
 add_executable(v32cs
-    src/util.c src/lex.c src/parse.c src/sema.c src/expr.c src/emit.c src/scripts.c src/main.c)
+    src/util.c src/tmx.c src/lex.c src/parse.c src/sema.c src/expr.c src/emit.c src/scripts.c src/main.c)
 set_target_properties(v32cs PROPERTIES
     C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS ON)
 target_include_directories(v32cs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/inc")

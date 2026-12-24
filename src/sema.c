@@ -7,11 +7,11 @@
 #include "v32cs.h"
 
 Program *g_prog;
-Opts g_opts = {.alloc = ALLOC_MALLOC, .bounds_check = 1, .line_markers = 1, .kbd_port = 1};
+Opts g_opts = {.alloc = ALLOC_MALLOC, .bounds_check = 1, .line_markers = 1, .kbd_port = 2};
 Vec g_alldecls;
 
 Type *t_void, *t_bool, *t_sbyte, *t_byte, *t_short, *t_ushort, *t_int, *t_uint, *t_long, *t_ulong, *t_char,
-    *t_float, *t_double, *t_null, *t_error, *t_tone;
+    *t_float, *t_double, *t_null, *t_error, *t_tone, *t_tilemap;
 
 /* ---- a string map ------------------------------------------------------------------------ */
 typedef struct {
@@ -202,6 +202,7 @@ const char *type_name(Type *t)
     case TY_NULL: return "null";
     case TY_ERROR: return "?";
     case TY_TONE: return "tone";
+    case TY_TILEMAP: return "tilemap";
     case TY_TPARAM: return t->name;
     case TY_ARRAY: {
         char *e = xstrdup(type_name(t->elem));
@@ -1460,6 +1461,7 @@ void sema_program(Program *p)
     t_null = mk_type(TY_NULL);
     t_error = mk_type(TY_ERROR);
     t_tone = mk_type(TY_TONE);
+    t_tilemap = mk_type(TY_TILEMAP);
     for (i = 0; i < p->files.n; i++) {
         FileAst *f = p->files.v[i];
         for (j = 0; j < f->decls.n; j++)

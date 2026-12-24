@@ -64,7 +64,7 @@ else
 endif
 SYSPREFIX = $(if $(PREFIX),$(PREFIX),/usr/local)
 
-SRCS = src/util.c src/lex.c src/parse.c src/sema.c src/expr.c src/emit.c src/scripts.c src/main.c
+SRCS = src/util.c src/tmx.c src/lex.c src/parse.c src/sema.c src/expr.c src/emit.c src/scripts.c src/main.c
 OBJS = $(SRCS:src/%.c=$(BUILD)/%.o)
 RUNTIME = lib/$(PROJ)/csrt.h lib/$(PROJ)/csrt.c lib/$(PROJ)/System.cs lib/$(PROJ)/Collections.cs lib/$(PROJ)/Vircon32.cs
 DOCS    = README.md README.es.md README.fr.md CHANGELOG.md LICENSE $(PAGES)
@@ -73,7 +73,7 @@ MANPAGE = man/man1/$(PROJ).1
 
 all: $(BIN)
 
-$(BUILD)/%.o: src/%.c inc/$(PROJ).h inc/emit_int.h
+$(BUILD)/%.o: src/%.c inc/$(PROJ).h inc/emit_int.h inc/tmx.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -Iinc -c $< -o $@
 

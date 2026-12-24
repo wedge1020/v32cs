@@ -1,5 +1,6 @@
 /* lex.c -- C# tokens, the preprocessor (#define, #if ... #endif, #region, #pragma) and the
- * cartridge hints (#title, #version, #saveid, #texture, #sound, #tone). */
+ * cartridge hints (#title, #version, #saveid, #texture, #sound, #tone,
+ * #tilemap). */
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
@@ -232,7 +233,20 @@ static void hint(Lexer *L, const char *kind, const char *rest)
     }
     file = xstrndup(p + 1, (int)(q - p - 1));
     h = xcalloc(1, sizeof *h);
-    h->kind = kind[1] == 'e' ? 't' : kind[1] == 'o' && kind[2] == 'u' ? 's' : 'n';
+    h->kind = !strcmp(kind, "texture") ? 't' : !strcmp(kind, "sound") ? 's' : !strcmp(kind, "tone") ? 'n' : 'm';
+    if (h->kind == 'm') {       /* then an optional layer name in quotes */
+        p = q + 1;
+        while (*p == ' ' || *p == '\t' || *p == '\r')
+            p++;
+        if (*p == '"' && (q = strchr(p + 1, '"'))) {
+            h->layer = xstrndup(p + 1, (int)(q - p - 1));
+            p = q + 1;
+            while (*p == ' ' || *p == '\t' || *p == '\r')
+                p++;
+        }
+        if (*p && !(p[0] == '/' && p[1] == '/'))
+            error_at(L->line, "#tilemap takes a name, a quoted file and a quoted layer: #tilemap NAME \"level.tmx\" [\"Layer\"]");
+    }
     h->name = name;
     h->file = file;
     h->line = L->line;
@@ -260,7 +274,7 @@ static void directive(Lexer *L, Vec *conds, int *skipping)
     {
         char *c = strstr(rest, "//");
         if (c && strncmp(word, "title", 5) && strncmp(word, "texture", 7) && strncmp(word, "sound", 5) &&
-            strncmp(word, "tone", 4) && strncmp(word, "version", 7) && strncmp(word, "saveid", 6))
+            strncmp(word, "tone", 4) && strncmp(word, "tilemap", 7) && strncmp(word, "version", 7) && strncmp(word, "saveid", 6))
             *c = 0;
     }
     L->p = e;
@@ -321,7 +335,7 @@ static void directive(Lexer *L, Vec *conds, int *skipping)
     } else if (!strcmp(word, "warning")) {
         warn_at(L->line, "#warning%s", rest);
     } else if (!strcmp(word, "title") || !strcmp(word, "version") || !strcmp(word, "saveid") || !strcmp(word, "texture") ||
-               !strcmp(word, "sound") || !strcmp(word, "tone")) {
+               !strcmp(word, "sound") || !strcmp(word, "tone") || !strcmp(word, "tilemap")) {
         hint(L, word, rest);
     } else
         error_at(L->line, "unknown directive #%s", word);

@@ -150,17 +150,6 @@ MemoryCard.SaveText("name", playerName);
 `MemoryCard.State()` vaut `None` sans carte, `Blank` pour une carte vierge (la sauvegarde la formate),
 `Ready` pour une carte de ce jeu et `Foreign` pour celle d'un autre jeu (laissée intacte).
 
-`Save` relit le fichier : `true` signifie donc qu'il est sur la carte. Après un `false` (ou un `null` de
-`Load`), `MemoryCard.Error()` dit pourquoi :
-
-```csharp
-if (!MemoryCard.Save("best", new[] { best, games }))
-    message = MemoryCard.Error() == CardError.Full ? "The card is full" : "Could not save";
-```
-
-C'est `NoCard`, `Foreign`, `BadName`, `Full` (plus de place, ou déjà 16 fichiers), `NoMemory` (pas assez
-de RAM), `NotKept` (ce qui a été écrit n'est pas sur la carte) ou `NoFile`.
-
 ## Musique et effets sonores
 
 `#tone Music "music/game.tone"` lit une banque V32SYNTH (voir V32SYNTH.md). Ses morceaux, effets et
@@ -178,6 +167,39 @@ séquenceur continue, et les niveaux par voix sont conservés lors des redémarr
 v32cs écrit les formes d'onde de la banque à côté d'elle sous le nom `v32synth_<wave>.wav` et les
 ajoute à la cartouche après les lignes `#sound` du programme lui-même (avec `--rom-xml`, la définition
 de la ROM et les scripts de compilation les incluent).
+
+## Cartes de tuiles
+
+```csharp
+#tilemap Level "maps/level.tmx"             // the map's first tile layer
+#tilemap Walls "maps/level.tmx" "walls"     // the layer called "walls"
+...
+for (int y = 0; y < Level_HEIGHT; y++)
+    for (int x = 0; x < Level_WIDTH; x++)
+        if (Level[y, x] != 0)
+        {
+            Video.SelectRegion(Level[y, x]);
+            Video.DrawRegionAt(x * Level_TILE_WIDTH, y * Level_TILE_HEIGHT);
+        }
+```
+
+`Level[y, x]` est la tuile de la colonne `x`, ligne `y` (toutes deux à partir de 0, la ligne du
+haut d'abord) : le numéro de la tuile moins le premier numéro de la carte, si bien qu'une case vide
+et la tuile 0 valent 0, les nombres du `tiled2vircon` officiel. `Level_WIDTH`, `Level_HEIGHT` (en
+tuiles), `Level_TILE_WIDTH` et `Level_TILE_HEIGHT` (en pixels) sont des constantes : elles peuvent
+dimensionner un tableau ou étiqueter un `case`.
+
+La carte reste dans la ROM de la cartouche (le `#tilemap` de v32cc l'y place) : elle est donc en
+lecture seule et n'est pas un objet `int[,]`. On peut l'indexer, mais ni l'affecter, ni la passer à
+une méthode (`DrawTiles` reçoit un tableau : copiez-y les tuiles), ni la parcourir avec `foreach`.
+Un indice hors limites est une `IndexOutOfRangeException`, comme avec un tableau, et n'est pas
+vérifié avec `--no-bounds-check`.
+
+Le fichier est cherché à partir du dossier du fichier `.cs` qui le nomme (un chemin complet
+convient aussi). Les données de couche en CSV, Base64 (brut, zlib ou gzip) et XML sont lues. Un
+fichier ou une couche absents, une carte abîmée ou infinie et une deuxième directive du même nom
+sont des erreurs ; les tuiles retournées ou pivotées perdent leurs marques, avec un avertissement
+(que v32cc répète).
 
 ## Appeler du C
 

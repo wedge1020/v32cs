@@ -144,17 +144,6 @@ MemoryCard.SaveText("name", playerName);
 `MemoryCard.State()` is `None` with no card, `Blank` for an empty one (saving formats it),
 `Ready` for one of this game's, and `Foreign` for another game's (left alone).
 
-`Save` reads the file back, so `true` means that it is on the card. After a `false` (or a `null` from
-`Load`), `MemoryCard.Error()` says why:
-
-```csharp
-if (!MemoryCard.Save("best", new[] { best, games }))
-    message = MemoryCard.Error() == CardError.Full ? "The card is full" : "Could not save";
-```
-
-It is `NoCard`, `Foreign`, `BadName`, `Full` (no room, or 16 files already), `NoMemory` (too little RAM),
-`NotKept` (what was written is not on the card) or `NoFile`.
-
 ## Music and sound effects
 
 `#tone Music "music/game.tone"` reads a V32SYNTH bank (see V32SYNTH.md). Its songs, effects and
@@ -172,6 +161,36 @@ keeps running, and per-voice levels persist across song restarts.
 v32cs writes the bank's waveforms beside it as `v32synth_<wave>.wav` and adds them to the
 cartridge after the program's own `#sound` lines (with `--rom-xml`, the ROM definition and the
 build scripts include them).
+
+## Tile maps
+
+```csharp
+#tilemap Level "maps/level.tmx"             // the map's first tile layer
+#tilemap Walls "maps/level.tmx" "walls"     // the layer called "walls"
+...
+for (int y = 0; y < Level_HEIGHT; y++)
+    for (int x = 0; x < Level_WIDTH; x++)
+        if (Level[y, x] != 0)
+        {
+            Video.SelectRegion(Level[y, x]);
+            Video.DrawRegionAt(x * Level_TILE_WIDTH, y * Level_TILE_HEIGHT);
+        }
+```
+
+`Level[y, x]` is the tile at column `x`, row `y` (both from 0, the top row first): the tile's id
+minus the map's first id, so an empty place and tile 0 are both 0, the numbers of the stock
+`tiled2vircon`. `Level_WIDTH`, `Level_HEIGHT` (in tiles), `Level_TILE_WIDTH` and
+`Level_TILE_HEIGHT` (in pixels) are constants: they can size an array or label a `case`.
+
+The map stays in the cartridge's ROM (v32cc's `#tilemap` puts it there), so it is read only, and
+it is not an `int[,]` object: it can be indexed, but not assigned, passed to a method (`DrawTiles`
+takes an array: copy the tiles into one) or walked with `foreach`. An index out of range is an
+`IndexOutOfRangeException`, as with an array, and is not checked with `--no-bounds-check`.
+
+The file is looked for from the folder of the `.cs` file that names it (a full path works too).
+CSV, Base64 (plain, zlib or gzip) and XML layer data are read. A missing file or layer, a damaged
+or infinite map and a second hint with the same name are errors; flipped or turned tiles lose
+their marks, with a warning (which v32cc repeats).
 
 ## Calling C
 

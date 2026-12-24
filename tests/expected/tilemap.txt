@@ -1,0 +1,8 @@
+sum 92 walls 8 packed 92
+5x3 tiles of 16x8, 15 cells
+corner 14, empty 0
+column -1 is out of range
+so is the row
+column 5 is out of range
+so is the row
+Press any key to continue

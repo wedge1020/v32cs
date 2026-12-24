@@ -119,7 +119,7 @@ the indexer, `Length`).
 | `Audio` | `PlaySound` (returns the channel), `PlaySoundInChannel`, `SelectChannel`, `SetChannelVolume`, `SetChannelSpeed`, `SetSoundLoop`, `StopChannel`, `IsPlaying`, `StopAll` |
 | `Time` | `EndFrame` (wait for the next frame: the heart of a game loop), `Wait(frames)`, `FrameCounter`, `Seed` |
 | `Synth` | V32SYNTH music and effects from a `#tone` file: `Play`, `Sfx`, `Stop`, `IsPlaying`, `Note`, `Volume`, `VolumeMusic`, `VolumeSfx`, `VolumeVoice` |
-| `MemoryCard` | `State()` (`None`, `Ready`, `Blank`, `Foreign`), `Save(name, int[])`, `Load(name)`, `SaveText`, `LoadText`, `Exists`, `Delete`, `FreeWords`, `Error()` (`None`, `NoCard`, `Foreign`, `BadName`, `Full`, `NoMemory`, `NotKept`, `NoFile`) |
+| `MemoryCard` | `State()` (`None`, `Ready`, `Blank`, `Foreign`), `Save(name, int[])`, `Load(name)`, `SaveText`, `LoadText`, `Exists`, `Delete`, `FreeWords` |
 
 And `v32`, in the global namespace: `v32.Delete(obj)`, `v32.Free(obj)`, `v32.ArenaMark()`,
 `v32.ArenaRelease(mark)`, `v32.GCCollect()`, `v32.GCIdle(words)`, `v32.GCCount()`, `v32.HeapUsed()`, `v32.Peek(address)`,
@@ -139,6 +139,7 @@ Lines at the top of a file, like those of v32cc, V32BASIC and the other v32 tool
 #texture Sheet "gfx/sheet.png"     // Sheet is an int: the texture's number
 #sound Coin "sfx/coin.wav"         // Coin is an int: the sound's number
 #tone Music "music/game.tone"      // Music.theme, Music.jump, ...: the songs, effects and instruments
+#tilemap Level "maps/level.tmx"    // Level[y, x]: a layer of a Tiled map, in ROM
 ```
 
 Textures and sounds are numbered in the order of these lines. `#tone` reads a V32SYNTH bank
@@ -146,6 +147,8 @@ Textures and sounds are numbered in the order of these lines. `#tone` reads a V3
 sounds after the program's own; a bank's names are used as `Bank.name` (`Synth.Play(Music.theme)`).
 With `--rom-xml`, packrom's ROM definition lists all of them, and `Make.sh` and `Make.bat`
 rebuild the whole cartridge.
+
+A `#tilemap` is a layer of a map drawn in Tiled: see [USAGE.md](USAGE.md#tile-maps).
 
 ## Memory
 
@@ -238,5 +241,5 @@ v32cs reports each of these by name rather than misreading it.
   method's parameters.
 - The text console (`Console.Write`) is an 80x24 screen drawn over the frame; `Video` drawing
   and the console can be mixed, but a game usually draws with `Video.Print`.
-- `Console.ReadLine` reads a v32kbd keyboard on gamepad port 1 (`--kbd-port`), with gamepad 0 and
+- `Console.ReadLine` reads a v32kbd keyboard on gamepad port 2, the third gamepad (`--kbd-port`), with gamepad 0 and
   an on-screen keyboard as fallbacks.

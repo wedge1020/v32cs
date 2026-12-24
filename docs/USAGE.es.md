@@ -150,17 +150,6 @@ MemoryCard.SaveText("name", playerName);
 `MemoryCard.State()` es `None` sin tarjeta, `Blank` para una vacía (al guardar se formatea), `Ready`
 para una de este juego y `Foreign` para una de otro juego (que se deja intacta).
 
-`Save` vuelve a leer el archivo, así que `true` significa que está en la tarjeta. Tras un `false` (o un
-`null` de `Load`), `MemoryCard.Error()` dice por qué:
-
-```csharp
-if (!MemoryCard.Save("best", new[] { best, games }))
-    message = MemoryCard.Error() == CardError.Full ? "The card is full" : "Could not save";
-```
-
-Es `NoCard`, `Foreign`, `BadName`, `Full` (sin espacio, o ya hay 16 archivos), `NoMemory` (falta RAM),
-`NotKept` (lo escrito no está en la tarjeta) o `NoFile`.
-
 ## Música y efectos de sonido
 
 `#tone Music "music/game.tone"` lee un banco de V32SYNTH (consulta V32SYNTH.md). Sus canciones,
@@ -178,6 +167,38 @@ sigue funcionando, y los niveles por voz se conservan al reiniciar la canción.
 v32cs escribe las formas de onda del banco junto a él como `v32synth_<wave>.wav` y las añade al
 cartucho después de las líneas `#sound` del propio programa (con `--rom-xml`, la definición de la ROM y
 los scripts de compilación las incluyen).
+
+## Mapas de tiles
+
+```csharp
+#tilemap Level "maps/level.tmx"             // the map's first tile layer
+#tilemap Walls "maps/level.tmx" "walls"     // the layer called "walls"
+...
+for (int y = 0; y < Level_HEIGHT; y++)
+    for (int x = 0; x < Level_WIDTH; x++)
+        if (Level[y, x] != 0)
+        {
+            Video.SelectRegion(Level[y, x]);
+            Video.DrawRegionAt(x * Level_TILE_WIDTH, y * Level_TILE_HEIGHT);
+        }
+```
+
+`Level[y, x]` es el tile de la columna `x`, fila `y` (ambas desde 0, la fila de arriba primero): el
+id del tile menos el primer id del mapa, de modo que un hueco vacío y el tile 0 valen 0, los
+números del `tiled2vircon` oficial. `Level_WIDTH`, `Level_HEIGHT` (en tiles), `Level_TILE_WIDTH` y
+`Level_TILE_HEIGHT` (en píxeles) son constantes: pueden dar el tamaño de un array o etiquetar un
+`case`.
+
+El mapa se queda en la ROM del cartucho (lo pone allí el `#tilemap` de v32cc), así que es de solo
+lectura y no es un objeto `int[,]`: se puede indexar, pero no asignar, pasar a un método
+(`DrawTiles` recibe un array: copia los tiles a uno) ni recorrer con `foreach`. Un índice fuera de
+rango es una `IndexOutOfRangeException`, como en un array, y con `--no-bounds-check` no se
+comprueba.
+
+El archivo se busca desde la carpeta del archivo `.cs` que lo nombra (una ruta completa también
+vale). Se leen datos de capa en CSV, Base64 (sin comprimir, zlib o gzip) y XML. Un archivo o una
+capa que falten, un mapa dañado o infinito y una segunda directiva con el mismo nombre son errores;
+los tiles volteados o girados pierden sus marcas, con un aviso (que v32cc repite).
 
 ## Llamadas a C
 

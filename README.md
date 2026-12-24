@@ -55,7 +55,8 @@ static class Program
 `-o x.asm` or `-o x.vbin` runs steps 2 and 3 for you (v32cc and v32as from `$V32CC`/`$V32AS`,
 beside `v32cs`, or `PATH`). With `-g`, `#line` markers carry the C# lines into v32cc's debug
 information, so v32sim and v32prof report `game.cs:LINE`. Cartridge lines (`#title`,
-`#version`, `#saveid`, `#texture`, `#sound`, `#tone`) work as in v32cc and V32BASIC.
+`#version`, `#saveid`, `#texture`, `#sound`, `#tone`) work as in v32cc and V32BASIC, and
+`#tilemap Name "level.tmx"` gives a Tiled map as `Name[y, x]`, in ROM.
 
 ## The documents
 
@@ -127,12 +128,12 @@ programs that do not use the console text screen.
 ## Layout
 
 ```
-src/            lex.c parse.c sema.c expr.c emit.c scripts.c main.c util.c   (the translator, C99)
+src/            lex.c parse.c sema.c expr.c emit.c scripts.c main.c util.c tmx.c (the translator, C99)
 inc/            v32cs.h (shared declarations), emit_int.h (the code generator's)
 lib/v32cs/      csrt.h csrt.c (the run time, compiled by v32cc);
                 System.cs Collections.cs Vircon32.cs (the library, in C#, read with each program)
 samples/        hello.cs; catch.cs (+ gfx/, sfx/: sprites, sounds, the best score on the memory card)
-tests/          run.sh, feature tests, expected screens, gfx/, sfx/, tone/,
+tests/          run.sh, feature tests, expected screens, gfx/, sfx/, tone/, maps/,
                 mkcart.py (vbin + PNGs + WAVs -> cartridge; --blank-card for v32sim -M)
 tests/mancheck.sh, tests/package_test.sh   lint the manual page; test an unpacked release zip
 docs/           SUBSET.md (the language), USAGE.md (the workflow)

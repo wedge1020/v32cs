@@ -143,7 +143,7 @@ Check every member access for null (by default, only the calls the hardware woul
 catch).
 .TP
 .BI \-\-kbd\-port= n
-The gamepad port of a v32kbd keyboard for Console.ReadLine (default 1; 0: none).
+The gamepad port of a v32kbd keyboard for Console.ReadLine (default 2, the third gamepad; 0: none).
 .TP
 .BI \-D name
 Define
@@ -181,6 +181,7 @@ Lines at the top of a source file, as in v32cc and V32BASIC:
 #texture Sheet "gfx/sheet.png"
 #sound Coin "sfx/coin.wav"
 #tone Music "music/game.tone"
+#tilemap Level "maps/level.tmx"
 .EE
 .PP
 A texture or sound name is an int, the number packrom gives it.
@@ -190,6 +191,13 @@ for
 .BR Synth.Play ", " Synth.Sfx " and " Synth.Note ;
 its waveforms are written beside the .tone file and added as sounds after the program's own.
 #saveid names the game's data on the memory card.
+.PP
+A #tilemap name is a layer (the first, or the one named) of a Tiled map, in ROM and read only:
+.I Name[y, x]
+is the tile at column x, row y (the tile's id minus the map's first; 0 for none), checked like an
+array index, and
+.IR Name_WIDTH ", " Name_HEIGHT ", " Name_TILE_WIDTH " and " Name_TILE_HEIGHT
+are constants.
 .SH ENVIRONMENT
 .TP
 .BR V32CC ", " V32AS

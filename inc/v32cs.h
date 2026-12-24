@@ -126,12 +126,14 @@ typedef struct {
 } TokList;
 
 /* cartridge hints: #title "...", #version "...", #texture NAME "file", #sound NAME "file",
- * #tone NAME "file" */
+ * #tone NAME "file", #tilemap NAME "file.tmx" ["Layer"] */
 typedef struct {
-    int kind;                   /* 't' texture, 's' sound, 'n' tone */
+    int kind;                   /* 't' texture, 's' sound, 'n' tone, 'm' tile map */
     char *name, *file;          /* file: as written, relative to the source's folder */
     char *path;                 /* resolved */
     int line;
+    char *layer;                /* 'm': the layer asked for, or NULL: the first */
+    int width, height, tile_width, tile_height;     /* 'm': read from the file */
 } Hint;
 extern char *g_title, *g_romversion, *g_saveid;
 extern Vec g_hints;            /* Hint* */
@@ -412,7 +414,7 @@ enum {
 enum {
     TY_VOID, TY_BOOL, TY_SBYTE, TY_BYTE, TY_SHORT, TY_USHORT, TY_INT, TY_UINT, TY_LONG, TY_ULONG,
     TY_CHAR, TY_FLOAT, TY_DOUBLE, TY_NULL, TY_CLASS, TY_STRUCT, TY_IFACE, TY_ENUM, TY_DELEGATE,
-    TY_ARRAY, TY_TPARAM, TY_TONE, TY_ERROR
+    TY_ARRAY, TY_TPARAM, TY_TONE, TY_TILEMAP, TY_ERROR
 };
 
 struct Type {
@@ -441,7 +443,7 @@ typedef struct {
 
 extern Program *g_prog;
 extern Type *t_void, *t_bool, *t_sbyte, *t_byte, *t_short, *t_ushort, *t_int, *t_uint, *t_long,
-    *t_ulong, *t_char, *t_float, *t_double, *t_null, *t_error, *t_tone;
+    *t_ulong, *t_char, *t_float, *t_double, *t_null, *t_error, *t_tone, *t_tilemap;
 Type *t_object(void);
 Type *t_string(void);
 Type *array_of(Type *elem, int rank);

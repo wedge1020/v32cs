@@ -150,6 +150,10 @@ CS_NORETURN void cs_ck_fail(cs_array *a);
 #define CS_AT(cast, arr, idx) (*({ cs_array *a_ = (cs_array *)(arr); int i_ = (idx); \
     if (!a_ || (unsigned)i_ >= (unsigned)a_->length) cs_ck_fail(a_); &(cast(a_ + 1))[i_]; }))
 int cs_ck2(cs_array *a, int i, int j);
+/* one index of a #tilemap, whose size is a constant */
+int cs_ix(int i, int n);
+#define CS_IX(i, n) ({ int i_ = (i); if ((unsigned)i_ >= (unsigned)(n)) cs_ck_fail(&cs_no_array); i_; })
+extern cs_array cs_no_array;
 int cs_ck3(cs_array *a, int i, int j, int k);
 
 cs_string *cs_str_from_c(const char *s);

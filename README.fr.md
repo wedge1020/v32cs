@@ -56,7 +56,8 @@ static class Program
 `$V32CC`/`$V32AS`, à côté de `v32cs`, ou dans `PATH`). Avec `-g`, des marqueurs `#line` reportent les
 lignes C# dans les informations de débogage de v32cc, si bien que v32sim et v32prof indiquent
 `game.cs:LINE`. Les lignes de cartouche (`#title`, `#version`, `#saveid`, `#texture`, `#sound`,
-`#tone`) fonctionnent comme dans v32cc et V32BASIC.
+`#tone`) fonctionnent comme dans v32cc et V32BASIC, et
+`#tilemap Name "level.tmx"` donne une carte Tiled sous la forme `Name[y, x]`, en ROM.
 
 ## Les documents
 
@@ -141,12 +142,12 @@ n'utilisent pas l'écran texte de la console.
 ## Organisation
 
 ```
-src/            lex.c parse.c sema.c expr.c emit.c scripts.c main.c util.c   (the translator, C99)
+src/            lex.c parse.c sema.c expr.c emit.c scripts.c main.c util.c tmx.c (the translator, C99)
 inc/            v32cs.h (shared declarations), emit_int.h (the code generator's)
 lib/v32cs/      csrt.h csrt.c (the run time, compiled by v32cc);
                 System.cs Collections.cs Vircon32.cs (the library, in C#, read with each program)
 samples/        hello.cs; catch.cs (+ gfx/, sfx/: sprites, sounds, the best score on the memory card)
-tests/          run.sh, feature tests, expected screens, gfx/, sfx/, tone/,
+tests/          run.sh, feature tests, expected screens, gfx/, sfx/, tone/, maps/,
                 mkcart.py (vbin + PNGs + WAVs -> cartridge; --blank-card for v32sim -M)
 tests/mancheck.sh, tests/package_test.sh   lint the manual page; test an unpacked release zip
 docs/           SUBSET.md (the language), USAGE.md (the workflow); *.es.md, *.fr.md: Spanish, French

@@ -1,0 +1,7 @@
+tilemap_use_errors.cs:2: warning: #tilemap "maps/level.tmx": flip marks dropped; 1 tiles
+tilemap_use_errors.cs:8: error: the left of = must be a variable, a field, a property or an element
+tilemap_use_errors.cs:9: error: ++ needs a variable, a field, a property or an element
+tilemap_use_errors.cs:10: error: Map is a #tilemap: read a tile as Map[y, x]
+tilemap_use_errors.cs:11: error: a tile map takes 2 indexes: Map[y, x]
+tilemap_use_errors.cs:12: error: the left of = must be a variable, a field, a property or an element
+exit 1

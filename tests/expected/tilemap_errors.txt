@@ -1,0 +1,5 @@
+tilemap_errors.cs:2: warning: #tilemap "maps/level.tmx": flip marks dropped; 1 tiles
+tilemap_errors.cs:3: error: #tilemap: cannot open "maps/nosuch.tmx"
+tilemap_errors.cs:4: error: #tilemap: "maps/level.tmx" has no layer "sky"; it has "ground", "walls"
+tilemap_errors.cs:5: error: #tilemap: there is already a hint called Map
+exit 1

@@ -123,7 +123,7 @@ l'indexeur, `Length`).
 | `Audio` | `PlaySound` (renvoie le canal), `PlaySoundInChannel`, `SelectChannel`, `SetChannelVolume`, `SetChannelSpeed`, `SetSoundLoop`, `StopChannel`, `IsPlaying`, `StopAll` |
 | `Time` | `EndFrame` (attend la trame suivante : le cœur d'une boucle de jeu), `Wait(frames)`, `FrameCounter`, `Seed` |
 | `Synth` | musique et effets V32SYNTH tirés d'un fichier `#tone` : `Play`, `Sfx`, `Stop`, `IsPlaying`, `Note`, `Volume`, `VolumeMusic`, `VolumeSfx`, `VolumeVoice` |
-| `MemoryCard` | `State()` (`None`, `Ready`, `Blank`, `Foreign`), `Save(name, int[])`, `Load(name)`, `SaveText`, `LoadText`, `Exists`, `Delete`, `FreeWords`, `Error()` (`None`, `NoCard`, `Foreign`, `BadName`, `Full`, `NoMemory`, `NotKept`, `NoFile`) |
+| `MemoryCard` | `State()` (`None`, `Ready`, `Blank`, `Foreign`), `Save(name, int[])`, `Load(name)`, `SaveText`, `LoadText`, `Exists`, `Delete`, `FreeWords` |
 
 Et `v32`, dans l'espace de noms global : `v32.Delete(obj)`, `v32.Free(obj)`, `v32.ArenaMark()`,
 `v32.ArenaRelease(mark)`, `v32.GCCollect()`, `v32.GCIdle(words)`, `v32.GCCount()`, `v32.HeapUsed()`, `v32.Peek(address)`,
@@ -143,6 +143,7 @@ Des lignes en tête de fichier, comme celles de v32cc, de V32BASIC et des autres
 #texture Sheet "gfx/sheet.png"     // Sheet is an int: the texture's number
 #sound Coin "sfx/coin.wav"         // Coin is an int: the sound's number
 #tone Music "music/game.tone"      // Music.theme, Music.jump, ...: the songs, effects and instruments
+#tilemap Level "maps/level.tmx"    // Level[y, x]: a layer of a Tiled map, in ROM
 ```
 
 Les textures et les sons sont numérotés dans l'ordre de ces lignes. `#tone` lit une banque V32SYNTH
@@ -150,6 +151,8 @@ Les textures et les sons sont numérotés dans l'ordre de ces lignes. `#tone` li
 ajoute comme sons après ceux du programme lui-même ; les noms d'une banque s'utilisent sous la
 forme `Bank.name` (`Synth.Play(Music.theme)`). Avec `--rom-xml`, la définition de ROM de packrom
 les liste tous, et `Make.sh` et `Make.bat` recompilent la cartouche entière.
+
+Un `#tilemap` est une couche d'une carte dessinée dans Tiled : voir [USAGE.fr.md](USAGE.fr.md#cartes-de-tuiles).
 
 ## Mémoire
 
@@ -250,5 +253,5 @@ v32cs signale chacun d'eux par son nom au lieu de le mal interpréter.
 - La console texte (`Console.Write`) est un écran de 80x24 dessiné par-dessus la trame ; le dessin
   avec `Video` et la console peuvent être mélangés, mais un jeu dessine généralement avec
   `Video.Print`.
-- `Console.ReadLine` lit un clavier v32kbd sur le port de manette 1 (`--kbd-port`), avec la
+- `Console.ReadLine` lit un clavier v32kbd sur le port de manette 2, la troisième manette (`--kbd-port`), avec la
   manette 0 et un clavier à l'écran comme solutions de repli.

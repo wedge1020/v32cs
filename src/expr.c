@@ -1467,6 +1467,9 @@ char *val(Fn *f, X *x)
     case XTONE:
         error_at(x->line, "%s is a #tone file: name a song, effect or instrument in it (%s.NAME)", x->c + 4, x->c + 4);
         return "0";
+    case XMAP:
+        error_at(x->line, "%s is a #tilemap: read a tile as %s[y, x]", x->ns, x->ns);
+        return "0";
     case XP: {
         Member *p = x->mem;
         Type *rt;
@@ -1555,10 +1558,30 @@ static Type *hint_type(const char *name, char **cname)
         Hint *h = g_hints.v[i];
         if (!strcmp(h->name, name)) {
             *cname = xprintf("CSH_%s", h->name);
-            return h->kind == 'n' ? t_tone : t_int;
+            return h->kind == 'm' ? t_tilemap : h->kind == 'n' ? t_tone : t_int;
         }
     }
     return NULL;
+}
+
+/* NAME_WIDTH and the other sizes of a #tilemap: constants */
+static int map_const(const char *name, int *value)
+{
+    static const char *const suffix[] = {"_WIDTH", "_HEIGHT", "_TILE_WIDTH", "_TILE_HEIGHT"};
+    size_t len = strlen(name);
+    int i, k;
+    for (i = 0; i < g_hints.n; i++) {
+        Hint *h = g_hints.v[i];
+        size_t n = strlen(h->name);
+        if (h->kind != 'm' || len <= n || strncmp(name, h->name, n))
+            continue;
+        for (k = 0; k < 4; k++)
+            if (!strcmp(name + n, suffix[k])) {
+                *value = k == 0 ? h->width : k == 1 ? h->height : k == 2 ? h->tile_width : h->tile_height;
+                return 1;
+            }
+    }
+    return 0;
 }
 
 static X type_x(Type *t, int line)
@@ -1691,11 +1714,19 @@ static X name_x(Fn *f, Node *n)
     if ((t = hint_type(n->name, &hc)) != NULL) {
         X x = xv(t, hc);
         x.line = n->line;
-        if (t == t_tone) {
-            x.k = XTONE;
+        if (t == t_tone || t == t_tilemap) {
+            x.k = t == t_tone ? XTONE : XMAP;
             x.ns = n->name;
         }
         return x;
+    }
+    {
+        int v;
+        if (map_const(n->name, &v)) {
+            X x = xconst_i(t_int, v);
+            x.line = n->line;
+            return x;
+        }
     }
     error_at(n->line, "'%s' is not defined here", n->name);
     return xerr();
@@ -2758,12 +2789,37 @@ static char *elem_ptr(Type *at)
     return xprintf("(%s *)", ctype(at->elem));
 }
 
+/* NAME[y, x] of a #tilemap: v32cc's array in ROM, to read only, checked like an array */
+static X map_index(Fn *f, Node *n, const char *name)
+{
+    Hint *h = NULL;
+    char *y, *x;
+    int i;
+    for (i = 0; i < g_hints.n; i++)
+        if (!strcmp(((Hint *)g_hints.v[i])->name, name))
+            h = g_hints.v[i];
+    if (n->list.n != 2) {
+        error_at(n->line, "a tile map takes 2 indexes: %s[y, x]", name);
+        return xerr();
+    }
+    y = exv(f, n->list.v[0], t_int);
+    x = exv(f, n->list.v[1], t_int);
+    if (g_opts.bounds_check) {
+        const char *ck = g_opts.inline_checks ? "CS_IX" : "cs_ix";      /* (csrt.h) */
+        y = xprintf("%s(%s, %d)", ck, y, h->height);
+        x = xprintf("%s(%s, %d)", ck, x, h->width);
+    }
+    return xv(t_int, xprintf("CSH_%s[%s][%s]", name, y, x));
+}
+
 static X index_x(Fn *f, Node *n)
 {
     X a = ex(f, n->a, NULL);
     Type *t = a.t;
     if (t == t_error)
         return a;
+    if (a.k == XMAP)
+        return map_index(f, n, a.ns);
     if (a.k == XP || a.k == XI)
         a = xv(t, val(f, &a));
     if (a.k == XT || a.k == XN || a.k == XM) {
@@ -3344,7 +3400,7 @@ static X switchx_x(Fn *f, Node *n, Type *want)
         pop_scope(f);
         if (rs[i].t == t_error)
             return xerr();
-        if (rs[i].k == XLAM || rs[i].k == XM || rs[i].t->k == TY_NULL || rs[i].k == XTONE)
+        if (rs[i].k == XLAM || rs[i].k == XM || rs[i].t->k == TY_NULL || rs[i].k == XTONE || rs[i].k == XMAP)
             continue;
         if (!t)
             t = rs[i].t;

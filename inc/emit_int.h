@@ -62,7 +62,7 @@ char *decl_local(Local *l, const char *ct, const char *init);
 char *hoist_local(Local *l, const char *ct);
 void box_scan(Node *body, Vec *names);
 
-enum { XV, XL, XP, XI, XM, XT, XN, XLAM, XTONE, XNONE };
+enum { XV, XL, XP, XI, XM, XT, XN, XLAM, XTONE, XMAP, XNONE };
 typedef struct X {
     int k;
     Type *t;

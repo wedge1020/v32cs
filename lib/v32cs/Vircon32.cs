@@ -140,11 +140,6 @@ namespace Vircon32
     /// What is in the memory card slot.
     public enum CardState { None, Ready, Blank, Foreign }
 
-    /// Why the last Save, SaveText, Load or LoadText failed: no card; another game's card; a name that is empty or
-    /// too long; no room, or 16 files already; too little RAM for the file; what was written was not there when it
-    /// was read back; no such file (Load).
-    public enum CardError { None, NoCard, Foreign, BadName, Full, NoMemory, NotKept, NoFile }
-
     /// The memory card: up to 16 files of the game's own, each named with 1 to 24 characters,
     /// on a card signed with the program's #saveid (else its #title, else its file name). A
     /// card of another game is never written. Nothing here throws: a missing card or file
@@ -153,8 +148,6 @@ namespace Vircon32
     {
         [Native("cs_card_connected")] public static extern bool IsConnected();
         [Native("cs_card_state")] public static extern CardState State();
-        /// The reason when the last Save or Load gave false or null.
-        [Native("cs_card_error")] public static extern CardError Error();
         [Native("cs_card_free")] public static extern int FreeWords();
         [Native("cs_card_exists"), Borrow] public static extern bool Exists(string name);
         [Native("cs_card_delete"), Borrow] public static extern bool Delete(string name);

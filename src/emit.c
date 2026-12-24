@@ -2331,6 +2331,13 @@ static void hints_out(FILE *out)
         fprintf(out, "#version %s\n", g_romversion);      /* bare, as v32cc reads it */
     for (i = 0; i < g_hints.n; i++) {
         Hint *h = g_hints.v[i];
+        if (h->kind == 'm') {       /* v32cc reads the map and puts it in ROM */
+            fprintf(out, "#tilemap CSH_%s %s", h->name, cstr_lit(h->path));
+            if (h->layer)
+                fprintf(out, " %s", cstr_lit(h->layer));
+            fputc('\n', out);
+            continue;
+        }
         fprintf(out, "#%s CSH_%s %s\n", h->kind == 't' ? "texture" : h->kind == 's' ? "sound" : "tone", h->name,
                 cstr_lit(h->path ? h->path : h->file));
     }

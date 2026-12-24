@@ -20,6 +20,7 @@
 #include <mach-o/dyld.h>
 #endif
 #include "v32cs.h"
+#include "tmx.h"
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
@@ -278,9 +279,11 @@ static void usage(FILE *f)
           "  --no-bounds-check  index arrays without checks: faster, unsafe\n"
           "  --null-checks      check every member access for null (default: only calls\n"
           "                     the hardware would not catch)\n"
-          "  --kbd-port=N       gamepad port of the v32kbd keyboard (default 1; 0: none)\n"
+          "  --kbd-port=N       gamepad port of the v32kbd keyboard (default 2, the third gamepad; 0: none)\n"
           "\n"
           "Source:\n"
+          "  #tilemap NAME \"level.tmx\" [\"Layer\"]\n"
+          "                     a layer of a Tiled map in ROM, read as NAME[y, x]\n"
           "  -DNAME             define NAME for #if (V32CS and VIRCON32 always are, and\n"
           "                     V32CS_EXCEPTIONS, V32CS_GC, V32CS_ARENA, V32CS_MALLOC by mode)\n"
           "\n"
@@ -309,6 +312,51 @@ static char *replace_ext(const char *path, const char *ext)
     return xprintf("%.*s%s", (int)n, path, ext);
 }
 
+/* #tilemap: the program needs the map's size while it is translated, so the file is read here
+ * (from the folder of the .cs file, like the other hints' files); v32cc reads it again for the tiles */
+static void read_maps(void)
+{
+    int i, k;
+    for (i = 0; i < g_hints.n; i++) {
+        Hint *h = g_hints.v[i];
+        const char *src, *slash;
+        char *path, error[512];
+        TmxLayer map;
+        if (h->kind != 'm')
+            continue;
+        for (k = 0; k < g_hints.n; k++) {
+            Hint *o = g_hints.v[k];
+            if (k != i && !strcmp(o->name, h->name) && (o->kind != 'm' || k < i))
+                break;
+        }
+        if (k < g_hints.n) {
+            error_at(h->line, "#tilemap: there is already a hint called %s", h->name);
+            continue;
+        }
+        src = line_file(h->line);
+        slash = strrchr(src, '/');
+#ifdef _WIN32
+        if (strrchr(src, '\\') > slash)
+            slash = strrchr(src, '\\');
+#endif
+        if (h->file[0] == '/' || (h->file[0] && h->file[1] == ':') || !slash)
+            path = h->file;
+        else
+            path = xprintf("%.*s%s", (int)(slash - src) + 1, src, h->file);
+        if (tmx_read(path, h->layer, &map, error, sizeof error)) {
+            error_at(h->line, "#tilemap: %s", error);
+            continue;
+        }
+        if (map.flipped > 0)
+            warn_at(h->line, "#tilemap \"%s\": flip marks dropped; %d tiles", h->file, map.flipped);
+        h->width = map.width;
+        h->height = map.height;
+        h->tile_width = map.tile_width;
+        h->tile_height = map.tile_height;
+        tmx_free(&map);
+    }
+}
+
 /* #texture and #sound name files from the folder of the .cs file they are in; v32cc looks
  * for them beside the C file. Where the two folders differ, make the name absolute. */
 static void hint_paths(const char *cfile)
@@ -325,6 +373,16 @@ static void hint_paths(const char *cfile)
         dh = real_dir(line_file(h->line));
         h->path = dh && dc && strcmp(dh, dc) != 0 ? xprintf("%s/%s", dh, h->file) : h->file;
         free(dh);
+    }
+    for (i = 0; i < g_hints.n; i++) {       /* v32cc takes forward slashes on every system */
+        Hint *h = g_hints.v[i];
+        char *s;
+        if (h->kind != 'm')
+            continue;
+        h->path = xstrdup(h->path ? h->path : h->file);
+        for (s = h->path; *s; s++)
+            if (*s == '\\')
+                *s = '/';
     }
     free(dc);
 }
@@ -506,6 +564,9 @@ int main(int argc, char **argv)
         fatal("the library in %s has errors", rt);
     for (i = 0; i < ins.n; i++)
         load(prog, ins.v[i], 0);
+    if (g_errors)
+        return 1;
+    read_maps();
     if (g_errors)
         return 1;
     sema_program(prog);

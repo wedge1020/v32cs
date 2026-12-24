@@ -27,7 +27,7 @@ mkdir -p "$out" "$here/expected"
 pass=0; fail=0
 
 # the tests of error messages, which never become C
-errtests="compile_errors syntax_errors"
+errtests="compile_errors syntax_errors tilemap_errors tilemap_use_errors"
 
 missing=
 for tool in "$V32CC" "$V32AS" "$V32SIM" python3; do
@@ -42,7 +42,7 @@ if [ -n "$missing" ]; then
         n=$(basename "$f" .cs)
         case " $errtests " in *" $n "*) continue ;; esac
         opt=
-        case "$n" in exceptions|checks|iterators) opt=--exceptions ;; esac
+        case "$n" in exceptions|checks|iterators|tilemap) opt=--exceptions ;; esac
         # shellcheck disable=SC2086
         if (cd "$(dirname "$f")" && "$cs" $opt "$f" -o "$out/$n.c") >"$out/$n.log" 2>&1; then pass=$((pass + 1))
         else fail=$((fail + 1)); echo "FAIL $n (translation)"; sed 's/^/    /' "$out/$n.log"; fi
@@ -102,6 +102,7 @@ run data        "$here/data.cs"            3000 -Wno-alloc
 [ "${UPDATE:-0}" = 1 ] || cp "$here/expected/data.txt" "$here/expected/data_gc.txt" 2>/dev/null
 run data_gc     "$here/data.cs"            3000 --alloc=gc
 run panic       "$here/panic.cs"           100
+run tilemap     "$here/tilemap.cs"         60 --exceptions
 
 # the three ways to manage memory: the same output from the collector and the arena (a heap
 # check aside), and the collections test with the collector
@@ -113,7 +114,7 @@ run collections_gc "$here/collections.cs" 300 --alloc=gc -Wno-alloc
 # through v32opt, when it is there: the same screens
 if command -v "${V32OPT:=$(sibling v32opt)}" >/dev/null 2>&1; then
     export V32OPT
-    for t in "features" "collections" "exceptions --exceptions" "checks --exceptions" "iterators --alloc=gc"; do
+    for t in "tilemap --exceptions" "features" "collections" "exceptions --exceptions" "checks --exceptions" "iterators --alloc=gc"; do
         n=${t%% *}; o=; [ "$n" = "$t" ] || o=${t#* }
         for lv in -O2 -O3; do
             [ "${UPDATE:-0}" = 1 ] || cp "$here/expected/$n.txt" "$here/expected/opt$lv-$n.txt"
@@ -149,9 +150,9 @@ python3 -I "$here/mkcart.py" --blank-card "$out/card.memc"
 if build card "$here/card.cs"; then
     {
         for run in 1 2; do
-            "$V32SIM" -r -q --fast --max-frames=3000 --console -M "$out/card.memc" "$out/card.v32" </dev/null
+            "$V32SIM" -r -q --fast --max-frames=60 --console -M "$out/card.memc" "$out/card.v32" </dev/null
         done
-        "$V32SIM" -r -q --fast --max-frames=3000 --console "$out/card.v32" </dev/null
+        "$V32SIM" -r -q --fast --max-frames=60 --console "$out/card.v32" </dev/null
     } >"$out/card.txt" 2>&1
 fi
 check card

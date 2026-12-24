@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32CS 1 "19 de diciembre de 2026" "v32cs 20261219-dev" "Manual de v32cs"
+.TH V32CS 1 "24 de diciembre de 2026" "v32cs 20261224-dev" "Manual de v32cs"
 .SH NOMBRE
 v32cs \- un subconjunto de C# para la consola Vircon32, traducido a C para v32cc
 .SH SINOPSIS
@@ -182,6 +182,7 @@ Líneas al principio de un archivo fuente, como en v32cc y V32BASIC:
 #texture Sheet "gfx/sheet.png"
 #sound Coin "sfx/coin.wav"
 #tone Music "music/game.tone"
+#tilemap Level "maps/level.tmx"
 .EE
 .PP
 El nombre de una textura o de un sonido es un int, el número que le da packrom.
@@ -192,6 +193,14 @@ para
 sus formas de onda se escriben junto al archivo .tone y se añaden como sonidos después de los del
 propio programa.
 #saveid da nombre a los datos del juego en la tarjeta de memoria.
+.PP
+El nombre de un #tilemap es una capa (la primera, o la nombrada) de un mapa de Tiled, en ROM y de
+solo lectura:
+.I Nombre[y, x]
+es el tile de la columna x, fila y (el id del tile menos el primero del mapa; 0 si no hay ninguno),
+comprobado como el índice de un array, y
+.IR Nombre_WIDTH ", " Nombre_HEIGHT ", " Nombre_TILE_WIDTH " y " Nombre_TILE_HEIGHT
+son constantes.
 .SH ENTORNO
 .TP
 .BR V32CC ", " V32AS
