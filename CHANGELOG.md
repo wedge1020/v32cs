@@ -2,6 +2,11 @@
 
 Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --version`).
 
+## 2026-12-26 (version `20261226-dev`)
+
+- `make clean`, and so `make archive`, removes the project archives of earlier versions: `../v32cs-project-YYYYMMDD.zip`. Archives
+  with another name stay.
+
 ## 2026-12-24 (version `20261224-dev`)
 
 - An array has `GetLength(d)`, `GetUpperBound(d)` and `GetLowerBound(d)`, so a loop over an `int[,]` can ask for its rows and

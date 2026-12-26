@@ -14,7 +14,7 @@ build with `--alloc=gc` (or use an arena, `--alloc=arena`), and exceptions are o
 build with `--exceptions`. The default is objects that live until `v32.Delete`, and a `throw`
 that stops the program with its message.
 
-Version: `20261224-dev` (see "Status" below).
+Version: `20261226-dev` (see "Status" below).
 
 ```sh
 make                                     # bin/v32cs
