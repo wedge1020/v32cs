@@ -4,6 +4,9 @@ Newest first. The version string is `V32CS_VERSION` in `inc/v32cs.h` (`v32cs --v
 
 ## 2026-12-26 (version `20261226-dev`)
 
+- CI: `make check` failed at the translation check, which also read the pages of v32cc, v32as and v32sim under `toolchain/`
+  (`tests/checki18n.py`). Behind that, tests failed against v32cc's `main`, which is older than they need: the workflows take
+  `main` or `dev` of each tool by its version now (`tests/toolchain_refs.sh`).
 - `make clean`, and so `make archive`, removes the project archives of earlier versions: `../v32cs-project-YYYYMMDD.zip`. Archives
   with another name stay.
 

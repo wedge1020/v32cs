@@ -22,7 +22,7 @@ import re
 import sys
 
 LANGS = [('en', 'English'), ('es', 'Español'), ('fr', 'Français')]
-SKIP_DIRS = {'.git', '.github', 'build', 'bin', 'dist', 'out', 'deps', 'tools', '__pycache__'}
+SKIP_DIRS = {'.git', '.github', 'build', 'bin', 'dist', 'out', 'deps', 'tools', 'toolchain', '__pycache__'}   # toolchain: where CI checks out v32cc, v32as and v32sim
 TRANSLATED = re.compile(r'\.(es|fr)\.md$')
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 HEADING = re.compile(r'^ {0,3}(#{1,6})\s')

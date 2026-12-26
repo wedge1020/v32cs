@@ -115,22 +115,27 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+      - name: Choose the Branches of the Toolchain (main, or dev while main is too old)
+        run: sh tests/toolchain_refs.sh >> "$GITHUB_ENV"
       - name: Check Out v32cc
         uses: actions/checkout@v6
         with:
           repository: ${{ env.V32CC_REPO }}
+          ref: ${{ env.V32CC_REF }}
           path: toolchain/v32cc
           token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
       - name: Check Out v32as
         uses: actions/checkout@v6
         with:
           repository: ${{ env.V32AS_REPO }}
+          ref: ${{ env.V32AS_REF }}
           path: toolchain/v32as
           token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
       - name: Check Out v32sim
         uses: actions/checkout@v6
         with:
           repository: ${{ env.V32SIM_REPO }}
+          ref: ${{ env.V32SIM_REF }}
           path: toolchain/v32sim
           token: ${{ secrets.V32_TOOLCHAIN_TOKEN || github.token }}
 
